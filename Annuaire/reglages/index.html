@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://grist.numerique.gouv.fr https://docs.getgrist.com; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Réglages de l'annuaire</title>
+  <link rel="stylesheet" href="../../vendor/dsfr/dsfr.min.css?v=1.15.4">
+  <link rel="stylesheet" href="../../commun.css?v=3">
+  <script src="https://grist.numerique.gouv.fr/grist-plugin-api.js"></script>
+  <script src="reglages.js?v=6" defer></script>
+</head>
+<body>
+  <main class="page">
+    <h1 class="fr-h4">Réglages de l'annuaire</h1>
+    <p id="etat" class="etat" role="status">Chargement…</p>
+
+    <section aria-labelledby="t-import">
+      <h2 id="t-import" class="fr-h6">Importation depuis l'API data.gouv.fr</h2>
+      <p>Automatique chaque 1er septembre à 3 h. Dernière importation manuelle ou automatique : <span id="import-etat">—</span></p>
+      <p id="import-bilan" class="mention"></p>
+      <div class="actions">
+        <button id="importer" class="fr-btn fr-btn--sm" type="button" disabled>Importation manuelle depuis l'API</button>
+      </div>
+      <div id="confirmation" class="confirmation" role="group" aria-labelledby="question" hidden>
+        <span id="question" tabindex="-1">Lancer l'importation depuis l'API ? Elle dure quelques minutes.</span>
+        <button id="confirmer" class="fr-btn fr-btn--sm" type="button">Confirmer l'importation</button>
+        <button id="renoncer" class="fr-btn fr-btn--sm fr-btn--secondary" type="button">Annuler</button>
+      </div>
+    </section>
+
+    <form id="form" novalidate>
+      <p class="mention">Les champs marqués d'un astérisque (<span class="obligatoire">*</span>) sont obligatoires.</p>
+      <section aria-labelledby="t-dept">
+        <h2 id="t-dept" class="fr-h6">Département</h2>
+        <div class="champs">
+          <div class="fr-input-group"><label class="fr-label" for="Code_departement">Code département <span class="obligatoire">*</span><span class="fr-hint-text">3 caractères, exemple : 082, 02A</span></label>
+            <input class="fr-input" id="Code_departement" name="Code_departement" maxlength="3" required aria-describedby="m-Code_departement">
+            <div class="fr-messages-group" id="m-Code_departement" aria-live="polite"></div></div>
+          <div class="fr-input-group"><label class="fr-label" for="Prefixe_UAI">Préfixe des UAI <span class="obligatoire">*</span><span class="fr-hint-text">3 chiffres, exemple : 082 (620 pour 2A)</span></label>
+            <input class="fr-input" id="Prefixe_UAI" name="Prefixe_UAI" maxlength="3" inputmode="numeric" required aria-describedby="m-Prefixe_UAI">
+            <div class="fr-messages-group" id="m-Prefixe_UAI" aria-live="polite"></div></div>
+          <div class="fr-input-group"><label class="fr-label" for="UAI_exclus">UAI exclus<span class="fr-hint-text">Séparés par des virgules, exemple : 0820000A, 0820001B</span></label>
+            <input class="fr-input" id="UAI_exclus" name="UAI_exclus" aria-describedby="m-UAI_exclus">
+            <div class="fr-messages-group" id="m-UAI_exclus" aria-live="polite"></div></div>
+        </div>
+      </section>
+      <section aria-labelledby="t-mail">
+        <h2 id="t-mail" class="fr-h6">Messagerie</h2>
+        <div class="champs">
+          <div class="fr-input-group"><label class="fr-label" for="Mail_expediteur">Adresse d'expédition <span class="obligatoire">*</span><span class="fr-hint-text">Format : nom@domaine.fr</span></label>
+            <input class="fr-input" id="Mail_expediteur" name="Mail_expediteur" type="email" required aria-describedby="m-Mail_expediteur">
+            <div class="fr-messages-group" id="m-Mail_expediteur" aria-live="polite"></div></div>
+          <div class="fr-input-group"><label class="fr-label" for="Mail_reponse">Adresse de réponse<span class="fr-hint-text">Reçoit les copies et le bilan annuel. Format : nom@domaine.fr</span></label>
+            <input class="fr-input" id="Mail_reponse" name="Mail_reponse" type="email" aria-describedby="m-Mail_reponse">
+            <div class="fr-messages-group" id="m-Mail_reponse" aria-live="polite"></div></div>
+          <div class="fr-input-group"><label class="fr-label" for="Domaines_mail">Domaines autorisés des cibles <span class="obligatoire">*</span><span class="fr-hint-text">Séparés par des virgules, exemple : ac-academie.fr</span></label>
+            <input class="fr-input" id="Domaines_mail" name="Domaines_mail" required aria-describedby="m-Domaines_mail">
+            <div class="fr-messages-group" id="m-Domaines_mail" aria-live="polite"></div></div>
+        </div>
+      </section>
+      <section aria-labelledby="t-url">
+        <h2 id="t-url" class="fr-h6">Adresses des accès</h2>
+        <div class="champs">
+          <div class="fr-input-group"><label class="fr-label" for="Url_widget">Adresse publique du widget <span class="obligatoire">*</span><span class="fr-hint-text">Commence par https://</span></label>
+            <input class="fr-input" id="Url_widget" name="Url_widget" type="url" required aria-describedby="m-Url_widget">
+            <div class="fr-messages-group" id="m-Url_widget" aria-live="polite"></div></div>
+          <div class="fr-input-group"><label class="fr-label" for="Url_export">Adresse du webhook d'export .xlsx<span class="fr-hint-text">Base des liens d'export, commence par https://</span></label>
+            <input class="fr-input" id="Url_export" name="Url_export" type="url" aria-describedby="m-Url_export">
+            <div class="fr-messages-group" id="m-Url_export" aria-live="polite"></div></div>
+        </div>
+      </section>
+      <section aria-labelledby="t-date">
+        <h2 id="t-date" class="fr-h6">Consultation à une date</h2>
+        <div class="champs">
+          <div class="fr-input-group"><label class="fr-label" for="Date_observation">Date d'observation<span class="fr-hint-text">Vide : aujourd'hui</span></label>
+            <input class="fr-input" id="Date_observation" name="Date_observation" type="date" aria-describedby="m-Date_observation">
+            <div class="fr-messages-group" id="m-Date_observation" aria-live="polite"></div></div>
+        </div>
+      </section>
+      <div class="actions">
+        <button id="enregistrer" class="fr-btn fr-btn--sm" type="submit" disabled>Enregistrer</button>
+        <button id="annuler" class="fr-btn fr-btn--sm fr-btn--secondary" type="button" disabled>Annuler les modifications</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>
