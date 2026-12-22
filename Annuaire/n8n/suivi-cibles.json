@@ -1,0 +1,378 @@
+{
+  "name": "Annuaire - Suivi des cibles",
+  "settings": {
+    "timezone": "Europe/Paris",
+    "executionTimeout": 300,
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "name": "1er juillet et 31 août 6h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 1 7 *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 6 31 8 *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Lancement manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Lire paramètres",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Parametres",
+        "returnAll": false,
+        "limit": 1
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Lire cibles",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Cibles",
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Analyser les cibles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Relances (12 mois sans appel) et désactivations (relance restée sans appel)\nconst J = 86400;\nconst MAIL = /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,}$/;\nconst esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' }[c]));\nconst sec = (v) => (typeof v === 'number' ? v : v ? Date.parse(v) / 1000 : 0) || 0;\nconst p = $('Lire paramètres').first().json;\nconst from = String(p.Mail_expediteur ?? '').trim();\nconst gest = String(p.Mail_reponse ?? '').trim();\nconst domaines = String(p.Domaines_mail ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);\nif (!MAIL.test(from) || !MAIL.test(gest) || !domaines.length) throw new Error('Parametres incomplets');\nconst now = Date.now() / 1000;\nconst out = [], relancees = [], desactivees = [];\nfor (const { json: c } of $input.all()) {\n  if (c.Actif !== true) continue;\n  const appel = sec(c.Dernier_appel), envoi = sec(c.Modele_envoye_le), relance = sec(c.Relance_le);\n  const ref = Math.max(appel, envoi);\n  if (!ref) continue;\n  const nom = esc(c.Nom || c.Mail_contact || 'Sans nom');\n  if (relance > appel && relance > envoi) {\n    if (now - relance >= 25 * J) { out.push({ json: { action: 'desactiver', rowId: c.id } }); desactivees.push(nom); }\n    continue;\n  }\n  if (now - ref < 365 * J) continue;\n  const to = String(c.Mail_contact ?? '').trim();\n  // Widget : domaines autorisés seulement ; export seul : tout destinataire\n  const exportSeul = c.Usage === 'Export xlsx';\n  if (!MAIL.test(to) || (!exportSeul && !domaines.includes(to.split('@')[1].toLowerCase()))) continue;\n  const html = exportSeul ? `<p>Bonjour,</p>\n<p>Votre lien de téléchargement de l'annuaire des établissements n'a pas servi depuis plus d'un an.</p>\n<p>Si vous l'utilisez toujours, téléchargez simplement le fichier avant le 31 août.</p>` : `<p>Bonjour,</p>\n<p>L'annuaire des établissements n'a pas été mis à jour dans votre document Grist depuis plus d'un an.</p>\n<p>Si vous l'utilisez toujours, ouvrez simplement la page qui contient le widget « Annuaire des établissements » avant le 31 août : la mise à jour se fera automatiquement.</p>`;\n  const fin = `\n<p>Sans action de votre part, le lien sera désactivé. Vous pourrez demander sa réactivation en répondant à ce message.</p>`;\n  out.push({ json: { action: 'relancer', rowId: c.id, to, from, reply: gest, html: html + fin } });\n  relancees.push(nom);\n}\nif (relancees.length || desactivees.length) {\n  const liste = (t, l) => (l.length ? `<p>${t} :</p><ul>${l.map((n) => '<li>' + n + '</li>').join('')}</ul>` : '');\n  out.push({ json: { action: 'bilan', to: gest, from, html: '<p>Bilan du suivi des accès à l\\'annuaire.</p>' + liste('Relancées', relancees) + liste('Jeton désactivé', desactivees) } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "name": "Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "relancer",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "relancer"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "desactiver",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "desactiver"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "bilan",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "bilan"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Envoyer la relance",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "Annuaire des établissements : document inactif",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "replyTo": "={{ $json.reply }}",
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "name": "SMTP"
+        }
+      }
+    },
+    {
+      "name": "Noter la relance",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "operation": "update",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Cibles",
+        "rowId": "={{ $('Action').item.json.rowId }}",
+        "dataToSend": "defineInNode",
+        "fieldsToSend": {
+          "properties": [
+            {
+              "fieldId": "Relance_le",
+              "fieldValue": "={{ $now.toISODate() }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "name": "Désactiver le jeton",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        192
+      ],
+      "parameters": {
+        "operation": "update",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Cibles",
+        "rowId": "={{ $json.rowId }}",
+        "dataToSend": "defineInNode",
+        "fieldsToSend": {
+          "properties": [
+            {
+              "fieldId": "Actif",
+              "fieldValue": "={{ false }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "name": "Envoyer le bilan",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1120,
+        384
+      ],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "Annuaire des établissements : suivi des documents cibles",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "name": "SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Lire paramètres": {
+      "main": [
+        [
+          {
+            "node": "Lire cibles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire cibles": {
+      "main": [
+        [
+          {
+            "node": "Analyser les cibles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyser les cibles": {
+      "main": [
+        [
+          {
+            "node": "Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lancement manuel": {
+      "main": [
+        [
+          {
+            "node": "Lire paramètres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer la relance": {
+      "main": [
+        [
+          {
+            "node": "Noter la relance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Action": {
+      "main": [
+        [
+          {
+            "node": "Envoyer la relance",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Désactiver le jeton",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Envoyer le bilan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1er juillet et 31 août 6h": {
+      "main": [
+        [
+          {
+            "node": "Lire paramètres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

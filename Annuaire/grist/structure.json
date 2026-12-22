@@ -1,0 +1,1037 @@
+{
+ "tables": [
+  {
+   "id": "Parametres",
+   "columns": [
+    {
+     "id": "Code_departement",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Prefixe_UAI",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Mail_expediteur",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Mail_reponse",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Domaines_mail",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Url_widget",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Url_export",
+     "fields": {
+      "type": "Text",
+      "label": "Url export"
+     }
+    },
+    {
+     "id": "UAI_exclus",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Date_observation",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "Import_demande",
+     "fields": {
+      "type": "Bool",
+      "label": "Import demandé"
+     }
+    },
+    {
+     "id": "Import_etat",
+     "fields": {
+      "type": "Choice",
+      "label": "Import état",
+      "widgetOptions": "{\"choices\": [\"Demandé\", \"En cours\", \"Terminé\", \"Erreur\"]}"
+     }
+    },
+    {
+     "id": "Import_date",
+     "fields": {
+      "type": "DateTime:Europe/Paris",
+      "label": "Import date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true, \"timeFormat\": \"HH:mm\", \"isCustomTimeFormat\": true}"
+     }
+    },
+    {
+     "id": "Import_bilan",
+     "fields": {
+      "type": "Text",
+      "label": "Import bilan"
+     }
+    }
+   ]
+  },
+  {
+   "id": "Dispositifs",
+   "columns": [
+    {
+     "id": "Code",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Libelle",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Actif",
+     "fields": {
+      "type": "Bool"
+     }
+    }
+   ]
+  },
+  {
+   "id": "Sigles",
+   "columns": [
+    {
+     "id": "Nature",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Sigle",
+     "fields": {
+      "type": "Text"
+     }
+    }
+   ]
+  },
+  {
+   "id": "Annuaire",
+   "columns": [
+    {
+     "id": "UAI",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Nom",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Degre",
+     "fields": {
+      "type": "Choice",
+      "widgetOptions": "{\"choices\": [\"1D\", \"2D\", \"N/A\"]}"
+     }
+    },
+    {
+     "id": "Type_etab",
+     "fields": {
+      "type": "Choice",
+      "widgetOptions": "{\"choices\": [\"Ecole\", \"Collège\", \"Lycée\", \"Médico-social\", \"Pénitentiaire\", \"Social\", \"Administratif\", \"À classer\", \"Commune sans école\"]}"
+     }
+    },
+    {
+     "id": "Categorie_manuelle",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Nature",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Secteur",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Contrat_prive",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Classes_maternelles",
+     "fields": {
+      "type": "Bool",
+      "label": "Classes maternelles"
+     }
+    },
+    {
+     "id": "Classes_elementaires",
+     "fields": {
+      "type": "Bool",
+      "label": "Classes élémentaires"
+     }
+    },
+    {
+     "id": "Adresse",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Code_postal",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Commune",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Code_INSEE",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Circonscription_UAI",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Circonscription",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "c = Annuaire.lookupOne(UAI=$Circonscription_UAI) if $Circonscription_UAI else None\nreturn c.Nom_court if c else \"\""
+     }
+    },
+    {
+     "id": "Dispositifs",
+     "fields": {
+      "type": "RefList:Dispositifs"
+     }
+    },
+    {
+     "id": "Latitude",
+     "fields": {
+      "type": "Numeric"
+     }
+    },
+    {
+     "id": "Longitude",
+     "fields": {
+      "type": "Numeric"
+     }
+    },
+    {
+     "id": "Tel_API",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Mail_API",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Contact_mail_gest",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Saisie_mail_IEN",
+     "fields": {
+      "type": "Text",
+      "label": "Mail IEN (saisie circo)",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Saisie_mail_CPC_num",
+     "fields": {
+      "type": "Text",
+      "label": "Mail CPC num (saisie circo)",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Saisie_mail_secretaire_circo",
+     "fields": {
+      "type": "Text",
+      "label": "Mail secrétaire circo (saisie circo)",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Mail_CPE",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Commentaire",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Etat",
+     "fields": {
+      "type": "Choice",
+      "widgetOptions": "{\"choices\": [\"Ouvert\", \"Fermé\"]}"
+     }
+    },
+    {
+     "id": "Date_ouverture",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "Date_fermeture",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "Source",
+     "fields": {
+      "type": "Choice",
+      "widgetOptions": "{\"choices\": [\"API\", \"manuelle\"]}"
+     }
+    },
+    {
+     "id": "Date_maj",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "UAI_valide",
+     "fields": {
+      "type": "Bool",
+      "isFormula": true,
+      "formula": "$Type_etab == \"Commune sans école\" or (len($UAI or \"\") == 8 and $UAI[:7].isdigit() and $UAI[7].isupper())"
+     }
+    },
+    {
+     "id": "Nom_concatene",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "# Commune omise pour les services administratifs, UAI omis pour les communes sans école (UAI générique)\ncommune = \"\" if $Type_etab == \"Administratif\" else ($Commune or \"\").strip().upper()\nuai = \"\" if $Type_etab == \"Commune sans école\" else $UAI\nreturn \" - \".join(x for x in [commune, $Nom_court, uai] if x)",
+      "label": "Nom concaténé"
+     }
+    },
+    {
+     "id": "Nom_court",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "import re, unicodedata\nnom = ($Nom or \"\").strip()\ncle = unicodedata.normalize(\"NFKD\", nom).encode(\"ascii\", \"ignore\").decode().lower()\n# Sigle + Patronyme ; à défaut Sigle seul (nom réduit au type) ou Sigle + Nom\nif $Denomination_complementaire:\n  return \" \".join(x for x in [$Sigle, $Denomination_complementaire] if x)\nif $Sigle and (nom.upper() == ($Nature or \"\").upper() or re.match(r\"(ecole|college|lycee|section|maison familiale|institut medico|itep|institut d.education motrice)\", cle)):\n  return $Sigle\nreturn \" \".join(x for x in [$Sigle, nom] if x)",
+      "label": "Nom court"
+     }
+    },
+    {
+     "id": "Nom_court_commune",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "# Nom court + commune (entre parenthèses s'il y a un patronyme), sans commune pour les services administratifs\ncommune = \"\" if $Type_etab == \"Administratif\" else ($Commune or \"\").strip()\nif commune and $Denomination_complementaire:\n  commune = \"(%s)\" % commune\nreturn \" \".join(x for x in [$Nom_court, commune] if x)",
+      "label": "Nom court (avec commune)"
+     }
+    },
+    {
+     "id": "Contacts_caches_ok",
+     "fields": {
+      "type": "Bool",
+      "isFormula": true,
+      "formula": "import re\ndom = [d.strip().lower() for d in (Parametres.lookupOne().Domaines_mail or \"\").split(\",\") if d.strip()]\ndef ok(m):\n  return not m or bool(re.match(r\"^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,})$\", m)) and m.split(\"@\")[1].lower() in dom\ncirco = ($Nature or \"\") == \"CIRCONSCRIPTION\" or $Type_etab == \"Administratif\"\nmails_circo = [$Saisie_mail_IEN, $Saisie_mail_CPC_num, $Saisie_mail_secretaire_circo]\nreturn all(ok(m) for m in mails_circo + [$Mail_CPE]) and (circo or not any(mails_circo)) and ($Degre == \"2D\" or not $Mail_CPE)"
+     }
+    },
+    {
+     "id": "Ouvert_obs",
+     "fields": {
+      "type": "Bool",
+      "isFormula": true,
+      "formula": "d = (Parametres.lookupOne().Date_observation or TODAY()).isoformat()\no = str($Date_ouverture or \"\")[:10]\nf = str($Date_fermeture or \"\")[:10]\nreturn (not o or o <= d) and (not f or f > d)"
+     }
+    },
+    {
+     "id": "Circonscription_obs",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "r = [x for x in Relations.lookupRecords(UAI_fille=$id, Type_relation=\"Circonscription\") if x.Active_obs]\nreturn r[0].UAI_mere.Nom_court if r else \"\""
+     }
+    },
+    {
+     "id": "Regroupements_obs",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "r = Relations.lookupRecords(UAI_fille=$id)\nreturn \", \".join(sorted(x.Regroupement.Code for x in r if x.Regroupement and x.Active_obs and x.Regroupement.Actif_obs))"
+     }
+    },
+    {
+     "id": "Denomination_complementaire",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "import re, unicodedata\nnom = ($Nom or \"\").strip()\ncle = unicodedata.normalize(\"NFKD\", nom).encode(\"ascii\", \"ignore\").decode().lower()\nif len(cle) != len(nom) or nom.upper() == ($Nature or \"\").upper():\n  return \"\"\nmotifs = [\n  r\"ecole (maternelle|elementaire|primaire)( d'application)?\",\n  r\"lycee( (d.?enseignement )?general, technologique et professionnel agricole| d'enseignement agricole| d.?enseignement general( et technologique)?| professionnel| polyvalent| general et technologique| general| technologique| agricole)?\",\n  r\"college\",\n  r\"section (d.?)?enseignement general et professionnel adapte( du college)?\",\n  r\"section (d.?)?enseignement general et technologique( du lycee( professionnel| polyvalent)?)?\",\n  r\"section (d.?)?enseignement professionnel( du lycee( professionnel| polyvalent)?)?\",\n  r\"groupe scolaire\",\n  r\"maison familiale rurale\",\n  r\"institut medico[- ]educatif\",\n  r\"itep\",\n  r\"institut d'education motrice( de)?\",\n  r\"circonscription d'inspection du 1er degre( de| d')?\",\n  r\"direction des services departementaux de l'education nationale( du| de la| de l'| des| de)?\",\n  r\"centre d'information et d'orientation( de| d')?\",\n]\n# Mentions de secteur et de contrat retirées (elles figurent dans le sigle)\nfor motif in motifs:\n  m = re.match(motif + r\"(( publique?| privee?| pirvee?| hors contrat| sous contrat| lycee des metiers)*)\\b\", cle)\n  if m:\n    reste = nom[m.end():].strip(\" -',\")\n    return re.sub(r\"^(de |d')\", \"\", reste)\nreturn \"\"",
+      "label": "Dénomination complémentaire",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Sigle",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "import unicodedata\nr = Sigles.lookupOne(Nature=$Nature)\nsigle = r.Sigle if r else \"\"\nnom = unicodedata.normalize(\"NFKD\", $Nom or \"\").encode(\"ascii\", \"ignore\").decode().lower()\n# Primaire : classes maternelles et élémentaires (à défaut, d'après le nom)\nif $Classes_maternelles or $Classes_elementaires:\n  primaire = $Classes_maternelles and $Classes_elementaires\nelse:\n  primaire = nom.startswith(\"ecole primaire\")\nif sigle in (\"E.E.\", \"E.E.A.\") and primaire:\n  sigle = sigle.replace(\"E.E.\", \"E.P.\")\nprive = ($Secteur or \"\").lower().startswith(\"priv\")\nif sigle in (\"E.M.\", \"E.E.\", \"E.P.\"):\n  sigle += \"PR\" if prive else \"PU\"\nelif sigle and prive and $Degre == \"2D\":\n  sigle += \" PR\"\nif sigle.endswith(\"PR\") and ($Contrat_prive or \"\").upper() == \"HORS CONTRAT\":\n  sigle += \" HC\"\nreturn sigle"
+     }
+    },
+    {
+     "id": "Cle_tri",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "import unicodedata\ndef rang(v, l):\n  return \"%02d\" % (l.index(v) if v in l else len(l))\ncommune = unicodedata.normalize(\"NFKD\", $Commune or \"\").encode(\"ascii\", \"ignore\").decode().upper()\nhc = \"1\" if ($Contrat_prive or \"\").upper() == \"HORS CONTRAT\" else \"0\"\nparts = [rang($Degre, [\"1D\", \"2D\", \"N/A\"]), rang($Secteur, [\"Public\", \"Privé\"]), hc,\n  rang($Type_etab, [\"Ecole\", \"Collège\", \"Lycée\", \"Médico-social\", \"Pénitentiaire\", \"Social\", \"Administratif\"]),\n  commune, ($Denomination_complementaire or \"\").upper(), $Sigle or \"\", $UAI or \"\"]\nreturn \" | \".join(parts)",
+      "widgetOptions": "{\"textColor\": \"#8A8A8A\"}"
+     }
+    },
+    {
+     "id": "Tel_circo",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "c = Annuaire.lookupOne(UAI=$Circonscription_UAI) if $Circonscription_UAI else None\nreturn c.Tel_API if c else \"\"",
+      "label": "Tél circo",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Mail_circo",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "c = Annuaire.lookupOne(UAI=$Circonscription_UAI) if $Circonscription_UAI else None\nreturn c.Mail_API if c else \"\"",
+      "label": "E-mail circo",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Mail_IEN",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "# Valeur de la ligne, sinon celle de la circonscription\nc = Annuaire.lookupOne(UAI=$Circonscription_UAI) if $Circonscription_UAI else None\nreturn $Saisie_mail_IEN or (c.Saisie_mail_IEN if c else \"\")"
+     }
+    },
+    {
+     "id": "Mail_CPC_num",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "# Valeur de la ligne, sinon celle de la circonscription\nc = Annuaire.lookupOne(UAI=$Circonscription_UAI) if $Circonscription_UAI else None\nreturn $Saisie_mail_CPC_num or (c.Saisie_mail_CPC_num if c else \"\")"
+     }
+    },
+    {
+     "id": "Mail_secretaire_circo",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "# Valeur de la ligne, sinon celle de la circonscription\nc = Annuaire.lookupOne(UAI=$Circonscription_UAI) if $Circonscription_UAI else None\nreturn $Saisie_mail_secretaire_circo or (c.Saisie_mail_secretaire_circo if c else \"\")"
+     }
+    }
+   ]
+  },
+  {
+   "id": "Regroupements",
+   "columns": [
+    {
+     "id": "Code",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Type_regroupement",
+     "fields": {
+      "type": "Choice",
+      "widgetOptions": "{\"choices\": [\"RPI\", \"RPC\", \"RASED\"]}"
+     }
+    },
+    {
+     "id": "Nom",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "UAI_support",
+     "fields": {
+      "type": "Ref:Annuaire"
+     }
+    },
+    {
+     "id": "Date_debut",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "Date_fin",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "MCS_origine",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Code_valide",
+     "fields": {
+      "type": "Bool",
+      "isFormula": true,
+      "formula": "dep = Parametres.lookupOne().Prefixe_UAI or \"\"\nn = {\"RASED\": 2, \"RPI\": 3, \"RPC\": 3}.get($Type_regroupement)\nc = $Code or \"\"\nfin_ok = not ($Date_debut and $Date_fin and $Date_fin < $Date_debut)\ndoublon = len(Regroupements.lookupRecords(Code=$Code)) > 1\nreturn bool(n and len(dep) == 3 and dep.isdigit() and len(c) == 3 + n and c.startswith(dep) and c[3:].isdigit() and fin_ok and not doublon)"
+     }
+    },
+    {
+     "id": "Actif_obs",
+     "fields": {
+      "type": "Bool",
+      "isFormula": true,
+      "formula": "d = Parametres.lookupOne().Date_observation or TODAY()\nreturn bool($Code_valide and (not $Date_debut or $Date_debut <= d) and (not $Date_fin or $Date_fin >= d))"
+     }
+    }
+   ]
+  },
+  {
+   "id": "Relations",
+   "columns": [
+    {
+     "id": "UAI_mere",
+     "fields": {
+      "type": "Ref:Annuaire"
+     }
+    },
+    {
+     "id": "UAI_fille",
+     "fields": {
+      "type": "Ref:Annuaire"
+     }
+    },
+    {
+     "id": "Regroupement",
+     "fields": {
+      "type": "Ref:Regroupements"
+     }
+    },
+    {
+     "id": "Type_relation",
+     "fields": {
+      "type": "Choice",
+      "widgetOptions": "{\"choices\": [\"Circonscription\", \"RPI\", \"RPC\", \"RASED\", \"Rattachement collège\", \"Rattachement lycée\", \"SEGPA\", \"SEP\"]}"
+     }
+    },
+    {
+     "id": "Date_debut",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "Date_fin",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "MCS_origine",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Remarque",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Relation_valide",
+     "fields": {
+      "type": "Bool",
+      "isFormula": true,
+      "formula": "dates_ok = not ($Date_debut and $Date_fin and $Date_fin < $Date_debut)\nif $Type_relation in (\"RPI\", \"RPC\", \"RASED\"):\n  lien_ok = bool($Regroupement) and not $UAI_mere and $Regroupement.Type_regroupement == $Type_relation and $Regroupement.Code_valide\nelse:\n  lien_ok = bool($UAI_mere) and not $Regroupement\n# Deux liens de même type ne se chevauchent pas pour un même établissement\ndef chevauche(r):\n  return (not r.Date_fin or not $Date_debut or r.Date_fin >= $Date_debut) and (not $Date_fin or not r.Date_debut or $Date_fin >= r.Date_debut)\nseul = not any(chevauche(r) for r in Relations.lookupRecords(UAI_fille=$UAI_fille, Type_relation=$Type_relation) if r.id != $id)\nreturn bool($UAI_fille and $UAI_fille.UAI_valide and lien_ok and dates_ok and seul)"
+     }
+    },
+    {
+     "id": "Active_obs",
+     "fields": {
+      "type": "Bool",
+      "isFormula": true,
+      "formula": "d = Parametres.lookupOne().Date_observation or TODAY()\nreturn bool($Relation_valide and (not $Date_debut or $Date_debut <= d) and (not $Date_fin or $Date_fin >= d))"
+     }
+    }
+   ]
+  },
+  {
+   "id": "Exports",
+   "columns": [
+    {
+     "id": "Libelle",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Table",
+     "fields": {
+      "type": "Text",
+      "label": "Table",
+      "widgetOptions": "{\"textColor\": \"#8A8A8A\"}"
+     }
+    },
+    {
+     "id": "Actif",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Avec_contacts",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "D1",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "D2",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "X",
+     "fields": {
+      "type": "Bool",
+      "isFormula": true,
+      "formula": "$Medico_social or $Social or $Penitentiaire or $Administratif"
+     }
+    },
+    {
+     "id": "Medico_social",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Social",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Penitentiaire",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Administratif",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Public",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Prive",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Ouverts",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Fermes",
+     "fields": {
+      "type": "Bool",
+      "label": "Fermés"
+     }
+    },
+    {
+     "id": "Communes",
+     "fields": {
+      "type": "Bool",
+      "label": "Communes sans école",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Mairies",
+     "fields": {
+      "type": "Bool",
+      "label": "Mairies"
+     }
+    },
+    {
+     "id": "Contacts_tel",
+     "fields": {
+      "type": "Bool",
+      "label": "Contacts : tél",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Contacts_mail",
+     "fields": {
+      "type": "Bool",
+      "label": "Contacts : e-mail",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Contacts_sup",
+     "fields": {
+      "type": "Bool",
+      "label": "Contacts supplémentaires",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Sup_tel_circo",
+     "fields": {
+      "type": "Bool",
+      "label": "Tél circo",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Sup_mail_circo",
+     "fields": {
+      "type": "Bool",
+      "label": "E-mail circo",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Sup_mails_directs",
+     "fields": {
+      "type": "Bool",
+      "label": "E-mails directs circo",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Sup_mail_gest",
+     "fields": {
+      "type": "Bool",
+      "label": "E-mail gest. établ",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Sup_mail_cpe",
+     "fields": {
+      "type": "Bool",
+      "label": "E-mail CPE",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "GPS",
+     "fields": {
+      "type": "Bool",
+      "label": "Coordonnées GPS",
+      "untieColIdFromLabel": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "Cibles",
+   "columns": [
+    {
+     "id": "Actif",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Nom",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Mail_contact",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "Preset",
+     "fields": {
+      "type": "RefList:Exports",
+      "label": "Presets",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Usage",
+     "fields": {
+      "type": "Choice",
+      "widgetOptions": "{\"choices\": [\"Widget\", \"Export xlsx\", \"Les deux\"]}"
+     }
+    },
+    {
+     "id": "Expire_le",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "Jeton",
+     "fields": {
+      "type": "Text",
+      "isFormula": false,
+      "formula": "UUID()",
+      "recalcWhen": 0,
+      "widgetOptions": "{\"textColor\": \"#8A8A8A\"}"
+     }
+    },
+    {
+     "id": "Lien_export",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "if $Usage not in (\"Export xlsx\", \"Les deux\") or not $Jeton:\n  return \"\"\nbase = (Parametres.lookupOne().Url_export or \"\").strip()\nif not base.startswith(\"https://\"):\n  return \"\"\nreturn \"\\n\".join(base + \"?t=\" + $Jeton + \"&p=\" + str(p.id) for p in $Preset if p.Actif)",
+      "widgetOptions": "{\"textColor\": \"#8A8A8A\"}"
+     }
+    },
+    {
+     "id": "Envoyer_modele",
+     "fields": {
+      "type": "Bool"
+     }
+    },
+    {
+     "id": "Modele_envoye_le",
+     "fields": {
+      "type": "DateTime:Europe/Paris",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true, \"timeFormat\": \"[à] HH[h]mm\", \"isCustomTimeFormat\": true}"
+     }
+    },
+    {
+     "id": "Envoi_bilan",
+     "fields": {
+      "type": "Text",
+      "label": "Bilan du dernier envoi"
+     }
+    },
+    {
+     "id": "Dernier_appel",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "Relance_le",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    },
+    {
+     "id": "Statut",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "if not $Actif:\n  return \"Désactivée\"\nif not any(p.Actif for p in $Preset):\n  return \"Sans preset actif\"\nif $Expire_le and $Expire_le < TODAY():\n  return \"Expirée\"\nif not $Dernier_appel:\n  return \"Jamais connectée\"\nif (TODAY() - $Dernier_appel).days > 365:\n  return \"Inactive\"\nreturn \"Active\""
+     }
+    }
+   ]
+  },
+  {
+   "id": "Mairies",
+   "columns": [
+    {
+     "id": "commune",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "nom_commune",
+     "fields": {
+      "type": "Text",
+      "label": "Nom de la commune (minuscules)",
+      "untieColIdFromLabel": true,
+      "widgetOptions": "{\"textColor\": \"#8A8A8A\"}"
+     }
+    },
+    {
+     "id": "code_postal",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "code_insee",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "lieu",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "# Mairie de / d' / du / des + commune\n# nom_commune garde les minuscules du nom officiel ; à défaut, commune\nc = ($commune or \"\").strip()\nif ($nom_commune or \"\").upper() == c.upper():\n  c = $nom_commune or \"\"\nif c.startswith(\"Les \"):\n  p = \"des \" + c[4:]\nelif c.startswith(\"Le \"):\n  p = \"du \" + c[3:]\nelif c.startswith(\"L'\"):\n  p = \"de l'\" + c[2:]\nelif c[:1].upper() in \"AEIOUYHÂÊÎÔÛÉÈ\":\n  p = \"d'\" + c\nelse:\n  p = \"de \" + c\nreturn \"Mairie \" + p if c else \"\""
+     }
+    },
+    {
+     "id": "adresse_postale",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "titre",
+     "fields": {
+      "type": "Choice",
+      "widgetOptions": "{\"choices\": [\"Madame\", \"Monsieur\"]}"
+     }
+    },
+    {
+     "id": "titre_abrege",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "return {\"Madame\": \"Mme\", \"Monsieur\": \"M.\"}.get($titre, \"\")"
+     }
+    },
+    {
+     "id": "titre_complet",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "return {\"Madame\": \"Madame la maire\", \"Monsieur\": \"Monsieur le maire\"}.get($titre, \"\")"
+     }
+    },
+    {
+     "id": "prenom",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "nom",
+     "fields": {
+      "type": "Text"
+     }
+    },
+    {
+     "id": "fonction",
+     "fields": {
+      "type": "Text",
+      "isFormula": true,
+      "formula": "# Maire de / d' / du / des + commune\n# nom_commune garde les minuscules du nom officiel ; à défaut, commune\nc = ($commune or \"\").strip()\nif ($nom_commune or \"\").upper() == c.upper():\n  c = $nom_commune or \"\"\nif c.startswith(\"Les \"):\n  p = \"des \" + c[4:]\nelif c.startswith(\"Le \"):\n  p = \"du \" + c[3:]\nelif c.startswith(\"L'\"):\n  p = \"de l'\" + c[2:]\nelif c[:1].upper() in \"AEIOUYHÂÊÎÔÛÉÈ\":\n  p = \"d'\" + c\nelse:\n  p = \"de \" + c\nreturn \"Maire \" + p if c else \"\""
+     }
+    },
+    {
+     "id": "Telephone",
+     "fields": {
+      "type": "Text",
+      "label": "Téléphone",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Mail",
+     "fields": {
+      "type": "Text",
+      "label": "E-mail",
+      "untieColIdFromLabel": true
+     }
+    },
+    {
+     "id": "Source",
+     "fields": {
+      "type": "Choice",
+      "widgetOptions": "{\"choices\": [\"API\", \"manuelle\"]}"
+     }
+    },
+    {
+     "id": "Date_maj",
+     "fields": {
+      "type": "Date",
+      "widgetOptions": "{\"dateFormat\": \"DD/MM/YY\", \"isCustomDateFormat\": true}"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://grist.numerique.gouv.fr https://docs.getgrist.com; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <title>Presets de l'annuaire</title>
+  <link rel="stylesheet" href="../../vendor/dsfr/dsfr.min.css?v=1.15.4">
+  <link rel="stylesheet" href="../../commun.css?v=4">
+  <script src="https://grist.numerique.gouv.fr/grist-plugin-api.js"></script>
+  <script src="exports.js?v=18" defer></script>
+</head>
+<body>
+  <main class="page">
+    <h1 class="fr-h4">Presets de l'annuaire</h1>
+    <p id="etat" class="etat" role="status">Chargement…</p>
+
+    <section id="vue-liste" aria-labelledby="t-liste">
+      <h2 id="t-liste" class="fr-h6">Presets</h2>
+      <p>Les presets permettent de paramétrer une configuration d'annuaire qui peut servir à différents destinataires. Pour créer un preset, cliquer sur « Nouveau preset ». Pour modifier un preset existant, cliquer sur son nom ci-dessous, modifier puis cliquer sur « Enregistrer ».</p>
+      <div class="fr-table fr-table--sm fr-table--no-caption"><div class="fr-table__wrapper">
+        <div class="fr-table__container" role="region" aria-label="Tableau des presets" tabindex="0"><div class="fr-table__content"><table>
+          <caption>Presets : nom (bouton d'ouverture), données sélectionnées, état et nombre d'accès reliés</caption>
+          <thead><tr><th scope="col">Preset</th><th scope="col">Données sélectionnées</th><th scope="col">État</th><th scope="col">Nb d'accès reliés</th></tr></thead>
+          <tbody id="liste"></tbody>
+        </table></div></div>
+      </div></div>
+      <div class="actions">
+        <button id="nouveau" class="fr-btn fr-btn--sm fr-btn--secondary" type="button" disabled>Nouveau preset</button>
+      </div>
+    </section>
+
+    <form id="form" novalidate hidden>
+      <section aria-labelledby="titre">
+        <h2 id="titre" class="fr-h6" tabindex="-1">Preset</h2>
+        <div class="champs">
+          <div class="fr-input-group"><label class="fr-label" for="Libelle">Nom du preset <span class="obligatoire">*</span><span class="fr-hint-text">Usage, sans nom de personne ; 100 caractères au plus. Champ obligatoire.</span></label>
+            <input class="fr-input" id="Libelle" name="Libelle" maxlength="100" required aria-describedby="m-Libelle">
+            <div class="fr-messages-group" id="m-Libelle" aria-live="polite"></div></div>
+        </div>
+        <div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Actif" name="Actif" type="checkbox"><label class="fr-label" for="Actif">Actif<span class="fr-hint-text">Décoché : tous ses accès sont suspendus</span></label></div>
+        <p id="table" class="mention"></p>
+      </section>
+      <section aria-labelledby="t-contenu">
+        <h2 id="t-contenu" class="fr-h6">Contenu</h2>
+        <fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular">Type de preset<span id="type-aide" class="fr-hint-text">Mairies : adresse postale, maire et titre de chaque commune, à la place des établissements.</span></legend>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-radio-group fr-radio-group--sm"><input id="type-etab" name="type" type="radio" value="etab"><label class="fr-label" for="type-etab">Établissements</label></div></div>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-radio-group fr-radio-group--sm"><input id="Mairies" name="type" type="radio" value="mairies"><label class="fr-label" for="Mairies">Mairies</label></div></div>
+        </fieldset>
+        <div id="bloc-etab">
+        <fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular">Degrés</legend>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="D1" name="D1" type="checkbox"><label class="fr-label" for="D1">1er degré</label></div></div>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="D2" name="D2" type="checkbox"><label class="fr-label" for="D2">2d degré</label></div></div>
+        </fieldset>
+        <fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular">Hors degré</legend>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Medico_social" name="Medico_social" type="checkbox"><label class="fr-label" for="Medico_social">Médico-social</label></div></div>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Social" name="Social" type="checkbox"><label class="fr-label" for="Social">Social</label></div></div>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Penitentiaire" name="Penitentiaire" type="checkbox"><label class="fr-label" for="Penitentiaire">Pénitentiaire</label></div></div>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Administratif" name="Administratif" type="checkbox"><label class="fr-label" for="Administratif">Administratif</label></div></div>
+        </fieldset>
+        <fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular">Secteurs</legend>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Public" name="Public" type="checkbox"><label class="fr-label" for="Public">Public</label></div></div>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Prive" name="Prive" type="checkbox"><label class="fr-label" for="Prive">Privé</label></div></div>
+        </fieldset>
+        <fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular">Établissements (au moins un choix)</legend>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Ouverts" name="Ouverts" type="checkbox"><label class="fr-label" for="Ouverts">Ouverts</label></div></div>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Fermes" name="Fermes" type="checkbox"><label class="fr-label" for="Fermes">Fermés</label></div></div>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Communes" name="Communes" type="checkbox"><label class="fr-label" for="Communes">Communes sans école publique 1D</label></div></div>
+        </fieldset>
+        </div>
+        <fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular">Contacts</legend>
+          <div class="fr-fieldset__element"><div class="champs">
+            <div>
+              <div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Avec_contacts" name="Avec_contacts" type="checkbox" aria-controls="sous-contacts"><label class="fr-label" for="Avec_contacts">Avec contacts</label></div>
+              <div id="sous-contacts" class="sous-options" hidden><fieldset class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular fr-text--sm">Contacts à inclure</legend>
+                <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Contacts_tel" name="Contacts_tel" type="checkbox"><label class="fr-label" for="Contacts_tel">Tél</label></div></div>
+                <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Contacts_mail" name="Contacts_mail" type="checkbox"><label class="fr-label" for="Contacts_mail">E-mail</label></div></div>
+              </fieldset></div>
+            </div>
+            <div id="bloc-sup">
+              <div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Contacts_sup" name="Contacts_sup" type="checkbox" aria-controls="sous-sup"><label class="fr-label" for="Contacts_sup">Avec contacts supplémentaires</label></div>
+              <div id="sous-sup" class="sous-options" hidden>
+                <fieldset id="sup-1d" class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular fr-text--sm">1er degré</legend>
+                  <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Sup_tel_circo" name="Sup_tel_circo" type="checkbox"><label class="fr-label" for="Sup_tel_circo">Tél circo</label></div></div>
+                  <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Sup_mail_circo" name="Sup_mail_circo" type="checkbox"><label class="fr-label" for="Sup_mail_circo">E-mail circo</label></div></div>
+                  <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Sup_mails_directs" name="Sup_mails_directs" type="checkbox"><label class="fr-label" for="Sup_mails_directs">E-mails directs circo<span class="fr-hint-text">IEN, secrétaire, CPC num</span></label></div></div>
+                </fieldset>
+                <fieldset id="sup-2d" class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular fr-text--sm">2d degré</legend>
+                  <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Sup_mail_gest" name="Sup_mail_gest" type="checkbox"><label class="fr-label" for="Sup_mail_gest">E-mail gest. établ</label></div></div>
+                  <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="Sup_mail_cpe" name="Sup_mail_cpe" type="checkbox"><label class="fr-label" for="Sup_mail_cpe">E-mail CPE</label></div></div>
+                </fieldset>
+                <p id="sup-aucun" class="mention">Cochez d'abord 1er degré ou 2d degré.</p>
+                <p class="mention">Les e-mails directs circo, gest. établ et CPE ne figurent dans l'export .xlsx que pour les destinataires des domaines de messagerie autorisés (page Réglages).</p>
+              </div>
+            </div>
+          </div></div>
+        </fieldset>
+        <fieldset id="bloc-gps" class="fr-fieldset"><legend class="fr-fieldset__legend fr-fieldset__legend--regular">Localisation</legend>
+          <div class="fr-fieldset__element fr-fieldset__element--inline"><div class="fr-checkbox-group fr-checkbox-group--sm"><input id="GPS" name="GPS" type="checkbox"><label class="fr-label" for="GPS">Coordonnées GPS<span class="fr-hint-text">Ajoute les colonnes Latitude et Longitude</span></label></div></div>
+        </fieldset>
+      </section>
+      <div id="confirmation" class="confirmation" role="group" aria-labelledby="question" hidden>
+        <span id="question" tabindex="-1"></span>
+        <button id="oui" class="fr-btn fr-btn--sm" type="button">Confirmer</button>
+        <button id="non" class="fr-btn fr-btn--sm fr-btn--secondary" type="button">Annuler</button>
+      </div>
+      <div class="actions">
+        <button id="enregistrer" class="fr-btn fr-btn--sm" type="submit">Enregistrer</button>
+        <button id="annuler" class="fr-btn fr-btn--sm fr-btn--secondary" type="button">Retour à la liste</button>
+        <button id="supprimer" class="fr-btn fr-btn--sm fr-btn--secondary" type="button">Supprimer le preset</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

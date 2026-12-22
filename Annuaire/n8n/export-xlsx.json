@@ -1,0 +1,546 @@
+{
+  "name": "Annuaire - Export xlsx",
+  "settings": {
+    "timezone": "Europe/Paris",
+    "executionTimeout": 120,
+    "saveDataSuccessExecution": "none",
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "name": "Lien de téléchargement",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "A_REMPLACER_PAR_UN_UUID",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true
+        }
+      }
+    },
+    {
+      "name": "Valider jeton",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Jeton UUID attendu en paramètre ?t=, preset en ?p= (facultatif si l'accès n'en a qu'un)\nconst q = $input.first().json.query ?? {};\nconst t = String(q.t ?? '').trim().toLowerCase();\nconst ok = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(t);\nconst p = /^\\d{1,9}$/.test(String(q.p ?? '')) ? Number(q.p) : 0;\nreturn [{ json: { ok, t: ok ? t : '', p } }];\n"
+      }
+    },
+    {
+      "name": "Jeton valide ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Lire profil",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -96
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Exports",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Vérifier profil",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Accès actif à l'export, non expiré, et preset demandé parmi les siens et actif\nconst { t, p: demande } = $('Valider jeton').first().json;\nconst c = $('Lire accès').all().map((i) => i.json).find((r) => String(r.Jeton ?? '').toLowerCase() === t);\nconst ids = c ? (Array.isArray(c.Preset) ? c.Preset : [c.Preset]).filter((x) => typeof x === 'number') : [];\nconst id = demande || (ids.length === 1 ? ids[0] : 0);\nconst p = ids.includes(id) ? $('Lire profil').all().map((i) => i.json).find((r) => r.id === id) : null;\nconst exp = c && c.Expire_le ? (typeof c.Expire_le === 'number' ? c.Expire_le * 1000 : Date.parse(c.Expire_le)) : null;\nconst ok = !!c && c.Actif === true && !!p && p.Actif === true && ['Export xlsx', 'Les deux'].includes(String(c.Usage || ''))\n  && (exp === null || (isFinite(exp) && exp + 86400000 > Date.now()));\nif (!ok) return [{ json: { ok: false, rowId: 0 } }];\nconst b = (k) => p[k] === true;\nconst types = ['Medico_social', 'Social', 'Penitentiaire', 'Administratif'].filter(b);\n// Contacts permis ; adresses directes, du gestionnaire et du CPE réservées aux destinataires des domaines autorisés\nconst domaines = String($('Lire paramètres').first().json.Domaines_mail ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);\nconst interne = domaines.includes(String(c.Mail_contact ?? '').trim().toLowerCase().split('@')[1] ?? '');\nconst [tel, mail] = [b('Contacts_tel'), b('Contacts_mail')];\nconst sup = (k, degre) => b('Contacts_sup') && b(degre) && b(k);\nconst droits = Object.entries({\n  tel: b('Avec_contacts') && (tel || !mail), mail: b('Avec_contacts') && (mail || !tel),\n  tel_circo: sup('Sup_tel_circo', 'D1'), mail_circo: sup('Sup_mail_circo', 'D1'), directs: interne && sup('Sup_mails_directs', 'D1'),\n  gest: interne && sup('Sup_mail_gest', 'D2'), cpe: interne && sup('Sup_mail_cpe', 'D2'), gps: b('GPS'),\n}).filter(([, v]) => v).map(([k]) => k);\n// Nom du fichier : « Annuaire [preset] [département] - AAAA-MM-JJ.xlsx », sans caractère interdit ; repli sans accents pour l'en-tête\nconst nom = String(p.Libelle ?? '').replace(/[\\\\/:*?\"<>|\\u0000-\\u001F\\u007F]/g, ' ').replace(/\\s+/g, ' ').trim().slice(0, 100).toWellFormed();\nconst dept = (/^0?(\\d{2,3}|2[AB])$/i.exec(String($('Lire paramètres').first().json.Code_departement ?? '').trim()) ?? [])[1] ?? '';\nconst fichier = `Annuaire ${[nom || p.id, dept.toUpperCase()].filter(Boolean).join(' ')} - ${$now.toISODate()}.xlsx`;\nconst ascii = fichier.normalize('NFD').replace(/[^ -~]/g, '').replace(/%/g, '');\nconst disposition = `attachment; filename=\"${ascii}\"; filename*=UTF-8''${encodeURIComponent(fichier).replace(/['()*]/g, (x) => '%' + x.charCodeAt(0).toString(16).toUpperCase())}`;\nreturn [{ json: {\n  ok: true, rowId: c.id, droits, fichier, disposition,\n  d1: b('D1'), d2: b('D2'), x: types.length > 0,\n  types: types.map((k) => ({ Medico_social: 'Médico-social', Penitentiaire: 'Pénitentiaire' }[k] || k)),\n  secteurs: [b('Public') && 'Public', b('Prive') && 'Privé'].filter(Boolean),\n  ouverts: b('Ouverts'), fermes: b('Fermes'), communes: b('Communes'), mairies: b('Mairies'),\n} }];\n"
+      }
+    },
+    {
+      "name": "Profil valide ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        -96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Lire Annuaire",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        -192
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Annuaire",
+        "returnAll": true
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Filtrer selon profil",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Lignes et colonnes du classeur selon le profil (trames 1D, 2D, 1D et 2D)\nconst p = $('Vérifier profil').first().json;\nconst UAI_RE = /^\\d{7}[A-Z]$/;\nconst droit = (k) => p.droits.includes(k);\nconst seul1 = p.d1 && !p.d2;\nconst seul2 = p.d2 && !p.d1;\n// [colonne source, en-tête, largeur, style : c centré, g gauche, d date, r retour à la ligne, présente ?]\nconst COLS = [\n  ['Degre', 'Degre', 8.14, 'c', !seul1 && !seul2], ['Secteur', 'Secteur', 10.29, 'c'], ['Contrat_prive', 'Contrat_prive', 15.29, 'c'],\n  ['Type_etab', 'Type_etab', 14, 'c'], ['Etat', 'Etat', 10.71, 'c'], ['Commune', 'Commune', 27.29, 'g'], ['UAI', 'UAI', 10.86, 'c'],\n  ['Sigle', 'Sigle', 9.57, 'c'], ['Denomination_complementaire', 'Dénomination complémentaire', 31.43, 'g'], ['Nom', 'Nom', 33.14, 'g'],\n  ['Nom_court', 'Nom court', 33.29, 'g'], ['Nom_court_commune', 'Nom court (avec commune)', 27.57, 'g'], ['Nom_concatene', 'Nom concaténé', 42.86, 'g'],\n  ['Adresse', 'Adresse', 37.14, 'g'], ['Code_postal', 'Code_postal', 12.43, 'c'], ['Code_INSEE', 'Code_INSEE', 12.43, 'c'],\n  ['Circonscription_UAI', 'Circonscription_UAI', 20.71, 'c', !seul2], ['Circonscription', 'Circonscription', 32.86, 'g', !seul2],\n  ['Dispositifs', 'Dispositifs', 21.43, 'g'], ['Classes_maternelles', 'Classes maternelles', 20.71, 'g', !seul2], ['Classes_elementaires', 'Classes élémentaires', 21.86, 'g', !seul2],\n  ['Tel_API', 'Tél', 14.57, 'c', droit('tel')], ['Mail_API', 'E-mail', 27.71, 'c', droit('mail')], ['Contact_mail_gest', 'Email_gest', 27.71, 'c', droit('gest')],\n  ['Tel_circo', 'Tél circo', 14.57, 'c', droit('tel_circo')], ['Mail_circo', 'E-mail circo', 32.86, 'c', droit('mail_circo')],\n  ['Mail_IEN', 'Mail_IEN', 24.29, 'c', droit('directs')], ['Mail_CPC_num', 'Mail_CPC_num', 24.29, 'c', droit('directs')], ['Mail_secretaire_circo', 'Mail_secretaire_circo', 24.29, 'c', droit('directs')],\n  ['Mail_CPE', 'Email_CPE', 24.29, 'c', droit('cpe')], ['Date_ouverture', 'Date_ouverture', 17.14, 'd'], ['Date_fermeture', 'Date_fermeture', 17.43, 'd'],\n  ['Commentaire', 'Commentaire', 37, 'g'], ['Latitude', 'Latitude', 14, 'c', droit('gps')], ['Longitude', 'Longitude', 14, 'c', droit('gps')],\n];\nconst COLS_MAIRIES = [\n  ['code_insee', 'Code INSEE', 12.43, 'c'], ['commune', 'Commune', 27.29, 'g'], ['lieu', 'Lieu', 33.14, 'g'], ['adresse_postale', 'Adresse postale', 37.14, 'r'],\n  ['code_postal', 'Code postal', 12.43, 'c'], ['titre', 'Titre', 12.43, 'c'], ['titre_abrege', 'Titre abrégé', 14, 'c'], ['titre_complet', 'Titre complet', 27.29, 'g'],\n  ['prenom', 'Prénom', 20.71, 'g'], ['nom', 'Nom', 27.29, 'g'], ['fonction', 'Fonction', 27.29, 'g'],\n  ['Telephone', 'Tél', 14.57, 'c', droit('tel')], ['Mail', 'E-mail', 32.86, 'c', droit('mail')],\n];\nconst garder = (r) => {\n  // Communes sans école (UAI générique) : seulement si le preset les demande\n  if (r.Type_etab === 'Commune sans école') return p.communes && r.Etat !== 'Fermé';\n  if (!UAI_RE.test(String(r.UAI ?? ''))) return false;\n  if (r.Secteur && !p.secteurs.includes(r.Secteur)) return false;\n  if (r.Etat === 'Fermé' ? !p.fermes : !p.ouverts) return false;\n  if (r.Degre === '1D') return p.d1;\n  if (r.Degre === '2D') return p.d2;\n  return p.x && p.types.includes(r.Type_etab);\n};\n// Neutralise les formules à l'ouverture dans un tableur\nconst sur = (v) => (typeof v === 'string' && /^[=+\\-@]/.test(v) ? \"'\" + v : v ?? '');\n// Téléphone français : 05 00 00 00 00\nconst tel = (v) => {\n  const n = String(v ?? '').replace(/^\\s*(\\+|00)33\\s*(\\(0\\))?/, '0').replace(/[\\s.\\-]/g, '');\n  return /^0\\d{9}$/.test(n) ? n.replace(/(\\d\\d)(?=\\d)/g, '$1 ') : sur(v);\n};\nconst codes = new Map($('Lire dispositifs').all().map((i) => [i.json.id, String(i.json.Code ?? '')]));\nconst val = (r, k) => {\n  const v = r[k];\n  if (/^Tel/.test(k)) return tel(v);\n  if (k === 'Dispositifs') return Array.isArray(v) ? v.filter((x) => typeof x === 'number').map((x) => codes.get(x)).filter(Boolean).join(', ') : '';\n  // Coordonnées en texte, avec un point décimal quel que soit le tableur ; 0 = non renseigné\n  if (k === 'Latitude' || k === 'Longitude') return typeof v === 'number' && (r.Latitude || r.Longitude) ? String(v) : '';\n  if (k === 'Contact_mail_gest' && r.Degre !== '2D') return '';\n  return sur(v);\n};\nconst cols = (p.mairies ? COLS_MAIRIES : COLS).filter((c) => c[4] !== false);\nconst brutes = p.mairies\n  ? $('Lire mairies').all().map((i) => i.json).filter((r) => /^(\\d{5}|2[AB]\\d{3})$/.test(String(r.code_insee ?? '')))\n    .sort((a, b) => String(a.commune ?? '').localeCompare(String(b.commune ?? ''), 'fr'))\n  : $('Lire Annuaire').all().map((i) => i.json).filter(garder)\n    .sort((a, b) => String(a.Cle_tri ?? '').localeCompare(String(b.Cle_tri ?? ''), 'fr'));\nreturn [{ json: {\n  cols: cols.map(([, titre, largeur, style]) => ({ titre, largeur, style })),\n  lignes: brutes.map((r) => cols.map(([k]) => val(r, k))),\n} }];\n"
+      }
+    },
+    {
+      "name": "Créer xlsx",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        -192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Classeur .xlsx au style des trames : fichiers XML réunis dans une archive ZIP sans compression\nconst { cols, lignes } = $input.first().json;\nconst corps = lignes.length ? lignes : [cols.map(() => '')];\nconst esc = (s) => String(s).replace(/[^\\t\\n\\r\\u0020-\\uD7FF\\uE000-\\uFFFD]/g, '').replace(/[&<>\"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;' }[c]));\nconst lettre = (i) => (i >= 26 ? lettre(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));\nconst XML = '<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\\n';\nconst NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';\nconst REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';\nconst PKG = 'http://schemas.openxmlformats.org/package/2006';\n// Styles de cellule : 1 à 3 en-têtes, 4 gauche, 5 centré, 6 date, 7 retour à la ligne\nconst STYLE = { g: 4, c: 5, d: 6, r: 7 };\nconst texte = (ref, s, v) => `<c r=\"${ref}\" s=\"${s}\" t=\"inlineStr\"><is><t xml:space=\"preserve\">${esc(v)}</t></is></c>`;\nconst cellule = (v, i, n) => {\n  const ref = lettre(i) + n;\n  const s = STYLE[cols[i].style];\n  if (v === '' || v === null) return `<c r=\"${ref}\" s=\"${s}\"/>`;\n  if (typeof v === 'boolean') return `<c r=\"${ref}\" s=\"${s}\" t=\"b\"><v>${v ? 1 : 0}</v></c>`;\n  if (cols[i].style === 'd') {\n    // Date Grist (secondes) en numéro de série ; avant mars 1900, en texte\n    const x = typeof v === 'number' ? v : Date.parse(v) / 1000;\n    if (!Number.isFinite(x)) return `<c r=\"${ref}\" s=\"${s}\"/>`;\n    const serie = Math.floor(x / 86400) + 25569;\n    return serie > 60 ? `<c r=\"${ref}\" s=\"${s}\"><v>${serie}</v></c>` : texte(ref, 5, new Date(x * 1000).toISOString().slice(0, 10).split('-').reverse().join('/'));\n  }\n  return typeof v === 'number' ? `<c r=\"${ref}\" s=\"${s}\"><v>${v}</v></c>` : texte(ref, s, v);\n};\nconst plage = `A1:${lettre(cols.length - 1)}${corps.length + 1}`;\nconst feuille = XML + `<worksheet xmlns=\"${NS}\" xmlns:r=\"${REL}\"><dimension ref=\"${plage}\"/><sheetViews><sheetView tabSelected=\"1\" workbookViewId=\"0\"/></sheetViews><sheetFormatPr baseColWidth=\"10\" defaultRowHeight=\"15\"/><cols>`\n  + cols.map((c, i) => `<col min=\"${i + 1}\" max=\"${i + 1}\" width=\"${c.largeur}\" customWidth=\"1\"/>`).join('') + '</cols><sheetData><row r=\"1\">'\n  + cols.map((c, i) => texte(lettre(i) + 1, i === 0 ? 1 : c.style === 'd' ? 3 : 2, c.titre)).join('') + '</row>'\n  + corps.map((l, j) => `<row r=\"${j + 2}\">${l.map((v, i) => cellule(v, i, j + 2)).join('')}</row>`).join('')\n  + '</sheetData><pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/><tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts></worksheet>';\nconst DXF = { g: 0, c: 1, d: 2, r: 3 };\nconst tableau = XML + `<table xmlns=\"${NS}\" id=\"1\" name=\"Tableau1\" displayName=\"Tableau1\" ref=\"${plage}\" totalsRowShown=\"0\"><autoFilter ref=\"${plage}\"/><tableColumns count=\"${cols.length}\">`\n  + cols.map((c, i) => `<tableColumn id=\"${i + 1}\" name=\"${esc(c.titre)}\" dataDxfId=\"${DXF[c.style]}\"/>`).join('')\n  + '</tableColumns><tableStyleInfo name=\"TableStyleMedium2\" showFirstColumn=\"0\" showLastColumn=\"0\" showRowStripes=\"1\" showColumnStripes=\"0\"/></table>';\nconst GRIS = '<color rgb=\"FFE2E2E3\"/>';\nconst bord = (g) => `<border>${g ? `<left style=\"thin\">${GRIS}</left>` : '<left/>'}<right style=\"thin\">${GRIS}</right><top/><bottom style=\"thin\">${GRIS}</bottom><diagonal/></border>`;\nconst CENTRE = '<alignment horizontal=\"center\" vertical=\"center\"/>';\nconst GAUCHE = '<alignment vertical=\"center\"/>';\nconst RETOUR = '<alignment vertical=\"center\" wrapText=\"1\"/>';\nconst xf = (fmt, police, fond, b, al) => `<xf numFmtId=\"${fmt}\" fontId=\"${police}\" fillId=\"${fond}\" borderId=\"${b}\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"${al ? ` applyAlignment=\"1\">${al}</xf>` : '/>'}`;\nconst styles = XML + `<styleSheet xmlns=\"${NS}\"><numFmts count=\"1\"><numFmt numFmtId=\"165\" formatCode=\"dd/mm/yy;@\"/></numFmts>`\n  + '<fonts count=\"2\"><font><sz val=\"11\"/><color theme=\"1\"/><name val=\"Calibri\"/><family val=\"2\"/><scheme val=\"minor\"/></font><font><sz val=\"11\"/><color rgb=\"FF000000\"/><name val=\"Calibri\"/><family val=\"2\"/></font></fonts>'\n  + '<fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFEEEEEE\"/></patternFill></fill></fills>'\n  + `<borders count=\"3\"><border><left/><right/><top/><bottom/><diagonal/></border>${bord(false)}${bord(true)}</borders>`\n  + '<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"8\">'\n  + [xf(0, 0, 0, 0), xf(0, 1, 2, 1, CENTRE), xf(0, 1, 2, 2, CENTRE), xf(165, 1, 2, 2, CENTRE), xf(0, 0, 0, 0, GAUCHE), xf(0, 0, 0, 0, CENTRE), xf(165, 0, 0, 0, CENTRE), xf(0, 0, 0, 0, RETOUR)].join('')\n  + '</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>'\n  + `<dxfs count=\"4\"><dxf>${GAUCHE}</dxf><dxf>${CENTRE}</dxf><dxf><numFmt numFmtId=\"165\" formatCode=\"dd/mm/yy;@\"/>${CENTRE}</dxf><dxf>${RETOUR}</dxf></dxfs><tableStyles count=\"0\" defaultTableStyle=\"TableStyleMedium2\"/></styleSheet>`;\n// Thème Office des trames (couleurs du style de tableau)\nconst couleurs = Object.entries({ dk1: '000000', lt1: 'FFFFFF', dk2: '44546A', lt2: 'E7E6E6', accent1: '5B9BD5', accent2: 'ED7D31', accent3: 'A5A5A5', accent4: 'FFC000', accent5: '4472C4', accent6: '70AD47', hlink: '0563C1', folHlink: '954F72' })\n  .map(([k, v]) => `<a:${k}><a:srgbClr val=\"${v}\"/></a:${k}>`).join('');\nconst police = (k, n) => `<a:${k}><a:latin typeface=\"${n}\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:${k}>`;\nconst trois = (x) => x + x + x;\nconst plein = '<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>';\nconst theme = XML + `<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Office\"><a:themeElements><a:clrScheme name=\"Office\">${couleurs}</a:clrScheme><a:fontScheme name=\"Office\">${police('majorFont', 'Calibri Light')}${police('minorFont', 'Calibri')}</a:fontScheme>`\n  + `<a:fmtScheme name=\"Office\"><a:fillStyleLst>${trois(plein)}</a:fillStyleLst><a:lnStyleLst>${trois(`<a:ln w=\"6350\">${plein}</a:ln>`)}</a:lnStyleLst><a:effectStyleLst>${trois('<a:effectStyle><a:effectLst/></a:effectStyle>')}</a:effectStyleLst><a:bgFillStyleLst>${trois(plein)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;\nconst type = (n, t) => `<Override PartName=\"/${n}\" ContentType=\"application/vnd.openxmlformats-officedocument.${t}+xml\"/>`;\nconst lien = (id, t, cible) => `<Relationship Id=\"${id}\" Type=\"${REL}/${t}\" Target=\"${cible}\"/>`;\nconst liens = (x) => XML + `<Relationships xmlns=\"${PKG}/relationships\">${x}</Relationships>`;\nconst fichiers = {\n  '[Content_Types].xml': XML + `<Types xmlns=\"${PKG}/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>`\n    + type('xl/workbook.xml', 'spreadsheetml.sheet.main') + type('xl/worksheets/sheet1.xml', 'spreadsheetml.worksheet') + type('xl/tables/table1.xml', 'spreadsheetml.table') + type('xl/styles.xml', 'spreadsheetml.styles') + type('xl/theme/theme1.xml', 'theme') + '</Types>',\n  '_rels/.rels': liens(lien('rId1', 'officeDocument', 'xl/workbook.xml')),\n  'xl/workbook.xml': XML + `<workbook xmlns=\"${NS}\" xmlns:r=\"${REL}\"><sheets><sheet name=\"Annuaire\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>`,\n  'xl/_rels/workbook.xml.rels': liens(lien('rId1', 'worksheet', 'worksheets/sheet1.xml') + lien('rId2', 'styles', 'styles.xml') + lien('rId3', 'theme', 'theme/theme1.xml')),\n  'xl/worksheets/sheet1.xml': feuille,\n  'xl/worksheets/_rels/sheet1.xml.rels': liens(lien('rId1', 'table', '../tables/table1.xml')),\n  'xl/tables/table1.xml': tableau, 'xl/styles.xml': styles, 'xl/theme/theme1.xml': theme,\n};\n// Archive ZIP : en-tête et contenu de chaque fichier, puis répertoire central\nconst TABLE = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });\nconst crc32 = (b) => { let c = 0xFFFFFFFF; for (const x of b) c = TABLE[(c ^ x) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };\nconst locaux = [], central = [];\nlet pos = 0;\nfor (const [nom, contenu] of Object.entries(fichiers)) {\n  const n = Buffer.from(nom, 'utf8');\n  const d = Buffer.from(contenu, 'utf8');\n  // Champs communs : version, drapeau UTF-8, sans compression, heure, date (01/01/1980), CRC, tailles, longueur du nom\n  const h = Buffer.alloc(26);\n  h.writeUInt16LE(20, 0); h.writeUInt16LE(0x0800, 2); h.writeUInt16LE(0x21, 8);\n  h.writeUInt32LE(crc32(d), 10); h.writeUInt32LE(d.length, 14); h.writeUInt32LE(d.length, 18); h.writeUInt16LE(n.length, 22);\n  locaux.push(Buffer.from([0x50, 0x4B, 3, 4]), h, n, d);\n  const fin = Buffer.alloc(14);\n  fin.writeUInt32LE(pos, 10);\n  central.push(Buffer.from([0x50, 0x4B, 1, 2, 20, 0]), h, fin.subarray(0, 14), n);\n  pos += 30 + n.length + d.length;\n}\nconst rep = Buffer.concat(central);\nconst nb = Object.keys(fichiers).length;\nconst eocd = Buffer.alloc(22);\neocd.writeUInt32LE(0x06054B50, 0); eocd.writeUInt16LE(nb, 8); eocd.writeUInt16LE(nb, 10); eocd.writeUInt32LE(rep.length, 12); eocd.writeUInt32LE(pos, 16);\nreturn [{ json: { lignes: lignes.length }, binary: { data: {\n  data: Buffer.concat([...locaux, rep, eocd]).toString('base64'),\n  mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',\n  fileName: $('Vérifier profil').first().json.fichier, fileExtension: 'xlsx',\n} } }];\n"
+      }
+    },
+    {
+      "name": "Envoyer le fichier",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2016,
+        -192
+      ],
+      "parameters": {
+        "respondWith": "binary",
+        "responseDataSource": "automatically",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Disposition",
+                "value": "={{ $('Vérifier profil').first().json.disposition }}"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              },
+              {
+                "name": "X-Robots-Tag",
+                "value": "noindex"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Lien invalide",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1344,
+        96
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "Lien invalide ou expiré.",
+        "options": {
+          "responseCode": 404,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              },
+              {
+                "name": "X-Robots-Tag",
+                "value": "noindex"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Lire accès",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        784,
+        -96
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Cibles",
+        "returnAll": false,
+        "limit": 5,
+        "additionalOptions": {
+          "filter": {
+            "filterProperties": [
+              {
+                "field": "Jeton",
+                "values": "={{ $('Valider jeton').first().json.t }}"
+              }
+            ]
+          }
+        }
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Cibles",
+        "rowId": "={{ $('Vérifier profil').first().json.rowId }}",
+        "dataToSend": "defineInNode",
+        "fieldsToSend": {
+          "properties": [
+            {
+              "fieldId": "Dernier_appel",
+              "fieldValue": "={{ $now.toISODate() }}"
+            }
+          ]
+        }
+      },
+      "name": "Noter le dernier appel",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        -300
+      ],
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "operation": "getAll",
+        "returnAll": true,
+        "tableId": "Mairies"
+      },
+      "name": "Lire mairies",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1456,
+        -42
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Lire paramètres",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        840,
+        -240
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Parametres",
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Lire dispositifs",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1512,
+        -340
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Dispositifs",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Lien de téléchargement": {
+      "main": [
+        [
+          {
+            "node": "Valider jeton",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valider jeton": {
+      "main": [
+        [
+          {
+            "node": "Jeton valide ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire profil": {
+      "main": [
+        [
+          {
+            "node": "Lire accès",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vérifier profil": {
+      "main": [
+        [
+          {
+            "node": "Profil valide ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Annuaire": {
+      "main": [
+        [
+          {
+            "node": "Lire mairies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrer selon profil": {
+      "main": [
+        [
+          {
+            "node": "Créer xlsx",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer xlsx": {
+      "main": [
+        [
+          {
+            "node": "Envoyer le fichier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jeton valide ?": {
+      "main": [
+        [
+          {
+            "node": "Lire profil",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lien invalide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Profil valide ?": {
+      "main": [
+        [
+          {
+            "node": "Noter le dernier appel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lien invalide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire accès": {
+      "main": [
+        [
+          {
+            "node": "Lire paramètres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Noter le dernier appel": {
+      "main": [
+        [
+          {
+            "node": "Lire Annuaire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire mairies": {
+      "main": [
+        [
+          {
+            "node": "Lire dispositifs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire paramètres": {
+      "main": [
+        [
+          {
+            "node": "Vérifier profil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire dispositifs": {
+      "main": [
+        [
+          {
+            "node": "Filtrer selon profil",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

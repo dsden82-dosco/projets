@@ -1,0 +1,55 @@
+/* Complément commun au DSFR : à charger après vendor/dsfr/dsfr.min.css.
+   Seulement la mise en page compacte et ce que le DSFR ne fournit pas. RGAA 4.1.2, WCAG 2.2 AA. */
+
+[hidden] { display: none !important; }
+
+/* Page compacte (widget Grist, page simple) */
+.page { margin: 0 auto; padding: clamp(.75rem, 3vw, 1.5rem); max-width: 64rem; }
+.page h1, .page h2 { margin-bottom: .75rem; }
+.page section { margin-bottom: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-default-grey); }
+.page p { margin-bottom: .75rem; }
+.page .fr-input-group, .page .fr-select-group { margin-bottom: 1rem; }
+.page .fr-fieldset { margin-bottom: .5rem; }
+.page .fr-fieldset__element { margin-bottom: .5rem; }
+
+/* Champs en grille, une colonne sur petit écran */
+.champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); column-gap: 1rem; }
+.obligatoire { color: var(--text-default-error); }
+
+/* Barre de boutons qui passe à la ligne */
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+.actions .actions { margin: 0; }
+
+/* Messages */
+.etat:empty { display: none; }
+.ok { color: var(--text-default-success); }
+.erreur { color: var(--text-default-error); font-weight: 500; }
+.mention { color: var(--text-mention-grey); font-size: .875rem; }
+
+/* Confirmation dans la page (pas de boîte de dialogue) */
+.confirmation { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; padding: .75rem; border-left: 4px solid var(--border-plain-warning); background: var(--background-contrast-warning); }
+.confirmation > span { flex: 1 1 16rem; font-weight: 500; }
+
+/* Icônes utilisées (classes du DSFR, fichiers dans vendor/dsfr/icons) */
+.fr-icon-eye-line::before { -webkit-mask-image: url(vendor/dsfr/icons/system/eye-line.svg); mask-image: url(vendor/dsfr/icons/system/eye-line.svg); }
+.fr-icon-eye-off-line::before { -webkit-mask-image: url(vendor/dsfr/icons/system/eye-off-line.svg); mask-image: url(vendor/dsfr/icons/system/eye-off-line.svg); }
+.fr-icon-refresh-line::before { -webkit-mask-image: url(vendor/dsfr/icons/system/refresh-line.svg); mask-image: url(vendor/dsfr/icons/system/refresh-line.svg); }
+.fr-icon-fullscreen-line::before { -webkit-mask-image: url(vendor/dsfr/icons/media/fullscreen-line.svg); mask-image: url(vendor/dsfr/icons/media/fullscreen-line.svg); }
+.fr-icon-fullscreen-exit-line::before { -webkit-mask-image: url(vendor/icones/fullscreen-exit-line.svg); mask-image: url(vendor/icones/fullscreen-exit-line.svg); }
+
+/* Page à deux colonnes : liste à gauche, actions à droite ; une colonne sur petit écran */
+.page--large { max-width: 80rem; }
+.colonnes { display: grid; gap: 0 1.5rem; }
+@media (min-width: 48em) { .colonnes { grid-template-columns: minmax(16rem, 22rem) 1fr; } }
+/* Liste à sélection multiple, filtre discret */
+.liste-multiple { height: auto; padding: .25rem; background-image: none; }
+.liste-multiple option { padding: .25rem .5rem; white-space: normal; }
+.filtre .fr-label { font-size: .875rem; color: var(--text-mention-grey); }
+.filtre .fr-select { padding-top: .25rem; padding-bottom: .25rem; font-size: .875rem; }
+/* Volet latéral : fond alternatif du DSFR */
+.volet { padding: 1rem; border-top: 0; background-color: var(--background-alt-grey); }
+.aide-sous { margin: .5rem 0 0; }
+/* Options dépendant d'une coche */
+.sous-options { margin: .5rem 0 0 .5rem; padding-left: .75rem; border-left: 2px solid var(--border-default-grey); }
+.sous-options .fr-fieldset { margin-bottom: 0; }
+.sous-options .fr-fieldset__legend { margin-bottom: 0; padding-bottom: .5rem; }

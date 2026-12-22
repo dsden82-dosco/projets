@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://grist.numerique.gouv.fr https://docs.getgrist.com; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src https://n8n.incubateur.education.gouv.fr; base-uri 'none'; form-action 'none'">
+  <title>Annuaire des établissements</title>
+  <link rel="stylesheet" href="../../vendor/dsfr/dsfr.min.css?v=1.15.4">
+  <link rel="stylesheet" href="../../commun.css?v=3">
+  <script src="https://grist.numerique.gouv.fr/grist-plugin-api.js"></script>
+  <script src="widget.js?v=15" defer></script>
+</head>
+<body>
+  <main class="page">
+    <h1 class="fr-h4">Annuaire des établissements</h1>
+    <p id="etat" class="etat" role="status">Chargement…</p>
+    <div class="actions" role="group" aria-labelledby="ajouts-titre">
+      <span id="ajouts-titre">Ajouter :</span>
+      <span id="ajouts" class="actions"></span>
+    </div>
+    <div class="actions">
+      <button id="maj" class="fr-btn fr-btn--sm" type="button" disabled>Mettre à jour l'annuaire</button>
+    </div>
+    <p class="mention">Chaque annuaire ajouté a sa propre table, tenue à jour automatiquement à l'ouverture de cette page : elle ne garde que les établissements prévus pour vous. Les colonnes ajoutées par vos soins ne sont jamais modifiées.</p>
+  </main>
+</body>
+</html>

@@ -1,0 +1,143 @@
+{
+  "name": "Annuaire - Clôture des relations",
+  "nodes": [
+    {
+      "name": "Webhook Grist Relations",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "A_REMPLACER_PAR_UN_UUID",
+        "responseMode": "onReceived",
+        "options": {
+          "ignoreBots": false
+        }
+      }
+    },
+    {
+      "name": "Extraire ids",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Identifiants de lignes reçus du webhook Grist (seule donnée utilisée)\nconst body = $input.first().json.body;\nconst recs = Array.isArray(body) ? body : [];\nconst ids = [...new Set(recs.map((r) => Number(r?.id)).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);\nif (!ids.length) return [];\nreturn [{ json: { ids } }];\n"
+      }
+    },
+    {
+      "name": "Lire relations",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Relations",
+        "returnAll": true
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Calculer clôtures",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Clôture automatique : un lien qui commence clôt la veille le lien précédent de même type\nconst J = 86400;\nconst ids = new Set($('Extraire ids').first().json.ids);\nconst rels = $input.all().map((i) => i.json).filter((r) => typeof r.UAI_fille === 'number' && r.UAI_fille > 0 && r.Type_relation);\nconst groupes = new Map();\nfor (const r of rels) {\n  const k = r.UAI_fille + '|' + r.Type_relation;\n  if (!groupes.has(k)) groupes.set(k, []);\n  groupes.get(k).push(r);\n}\nconst fin = new Map();\nfor (const r of rels) {\n  if (!ids.has(r.id) || typeof r.Date_debut !== 'number') continue;\n  const autres = groupes.get(r.UAI_fille + '|' + r.Type_relation).filter((x) => x.id !== r.id);\n  const suivants = autres.filter((x) => typeof x.Date_debut === 'number' && x.Date_debut > r.Date_debut).map((x) => x.Date_debut);\n  if (suivants.length) {\n    // Lien ajouté dans l'historique : se termine la veille du lien suivant\n    if (r.Date_fin == null) fin.set(r.id, Math.min(...suivants) - J);\n    continue;\n  }\n  if (r.Date_fin != null) continue;\n  // Nouveau lien en cours : le lien précédent se termine la veille\n  for (const x of autres) {\n    if ((x.Date_debut == null || x.Date_debut < r.Date_debut) && (x.Date_fin == null || x.Date_fin >= r.Date_debut)) fin.set(x.id, r.Date_debut - J);\n  }\n}\nconst parId = new Map(rels.map((r) => [r.id, r]));\nreturn [...fin].filter(([id, d]) => parId.get(id).Date_fin !== d).map(([id, Date_fin]) => ({ json: { id, Date_fin } }));\n"
+      }
+    },
+    {
+      "name": "Clore relations",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "operation": "update",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Relations",
+        "rowId": "={{ $json.id }}",
+        "dataToSend": "autoMapInputs",
+        "inputsToIgnore": "id"
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Grist Relations": {
+      "main": [
+        [
+          {
+            "node": "Extraire ids",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire ids": {
+      "main": [
+        [
+          {
+            "node": "Lire relations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire relations": {
+      "main": [
+        [
+          {
+            "node": "Calculer clôtures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculer clôtures": {
+      "main": [
+        [
+          {
+            "node": "Clore relations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Europe/Paris",
+    "executionTimeout": 300,
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  }
+}

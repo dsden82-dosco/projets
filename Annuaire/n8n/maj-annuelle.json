@@ -1,0 +1,1029 @@
+{
+  "name": "Annuaire - MAJ annuelle",
+  "settings": {
+    "timezone": "Europe/Paris",
+    "executionTimeout": 1800,
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "name": "Chaque 1er septembre 3h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 3 1 9 *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Lancement manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Lire paramètres",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Parametres",
+        "returnAll": false,
+        "limit": 1
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Valider paramètres",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = String($input.first().json.Code_departement ?? '').trim().toUpperCase();\nconst dept = /^\\d{1,2}$/.test(raw) ? raw.padStart(3, '0') : raw;\nif (!/^(\\d{3}|02[AB])$/.test(dept)) {\n  throw new Error('Code département invalide dans la table Parametres');\n}\nreturn [{ json: { dept } }];\n"
+      }
+    },
+    {
+      "name": "Récupérer ouverts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://tabular-api.data.gouv.fr/api/resources/b22f04bf-64a8-495d-b8bb-d84dbc4c7983/data/?Code_departement__exact={{ encodeURIComponent($json.dept) }}&page_size=100",
+        "options": {
+          "timeout": 30000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.links.next }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.links.next }}",
+              "limitPagesFetched": true,
+              "maxRequests": 200,
+              "requestInterval": 200
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Récupérer fermés",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://tabular-api.data.gouv.fr/api/resources/8cc21ef1-911a-46c9-9145-a865f320be48/data/?code_departement__exact={{ encodeURIComponent($('Valider paramètres').first().json.dept) }}&page_size=100",
+        "options": {
+          "timeout": 30000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.links.next }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.links.next }}",
+              "limitPagesFetched": true,
+              "maxRequests": 200,
+              "requestInterval": 200
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Lire annuaire existant",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        96
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Annuaire",
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Construire annuaire",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Fusion API ouverts + fermés avec l'existant (lignes manuelles et contacts préservés)\nconst UAI_RE = /^\\d{7}[A-Z]$/;\nconst txt = (v) => (v === null || v === undefined ? '' : String(v).trim().slice(0, 300));\nconst num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);\n// Téléphone français : 05 00 00 00 00\nconst tel = (v) => {\n  const n = String(v ?? '').replace(/^\\s*(\\+|00)33\\s*(\\(0\\))?/, '0').replace(/[\\s.\\-]/g, '');\n  return /^0\\d{9}$/.test(n) ? n.replace(/(\\d\\d)(?=\\d)/g, '$1 ') : txt(v);\n};\nconst today = $now.toISODate();\nconst sec = (iso) => { const m = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(txt(iso)); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000 : null; };\n// Noms de communes du COG en capitales accentuées, d'après le code INSEE\nconst communes = new Map($('Récupérer communes').all().map((i) => [txt(i.json.code), txt(i.json.nom)]).filter(([k, v]) => k && v));\nconst commune = (code, nom) => (communes.get(txt(code)) || txt(nom)).toLocaleUpperCase('fr-FR');\n\nconst existant = new Map();\nfor (const { json: r } of $('Lire annuaire existant').all()) {\n  const uai = txt(r.UAI).toUpperCase();\n  if (UAI_RE.test(uai)) existant.set(uai, r);\n}\nconst estManuelle = (uai) => txt(existant.get(uai)?.Source).toLowerCase() === 'manuelle';\nconst verrouillee = (uai) => existant.get(uai)?.Categorie_manuelle === true;\n\nconst classer = (type, code, nature, nom) => {\n  const c = Number(code);\n  const t = (nature + ' ' + nom).toUpperCase();\n  if (type === 'Ecole' || (c >= 100 && c < 200)) return ['1D', 'Ecole'];\n  if (type === 'Collège' || /COLLEGE/.test(t)) return ['2D', 'Collège'];\n  if (type === 'Lycée' || type === 'EREA' || (c >= 300 && c < 400)) return ['2D', 'Lycée'];\n  if (type === 'Médico-social') return ['N/A', 'Médico-social'];\n  if (/PENITENTI|DETENTION|MAISON D.ARRET/.test(t)) return ['N/A', 'Pénitentiaire'];\n  if (/SOCIAL|PROTECTION.*ENFANCE|MECS/.test(t)) return ['N/A', 'Social'];\n  if (/ADMINISTRATI|ORIENTATION|CIRCONSCRIPTION|DIRECTION|SERVICES? D[EÉ]PARTEMENTA/i.test(type + ' ' + t)) return ['N/A', 'Administratif'];\n  return ['N/A', 'À classer'];\n};\n\n// Exclus : enseignement supérieur (natures 400 à 499) et UAI listés dans Parametres.UAI_exclus\nconst exclus = new Set(txt($('Lire paramètres').first().json.UAI_exclus).toUpperCase().split(/[\\s,;]+/).filter((u) => UAI_RE.test(u)));\nconst exclu = (uai, nature) => exclus.has(uai) || (Number(nature) >= 400 && Number(nature) < 500);\nconst secteur = (v) => ({ PUBLIC: 'Public', PRIVE: 'Privé', 'PRIVÉ': 'Privé' }[txt(v).toUpperCase()] ?? '');\n\nconst lignes = new Map();\n// Noms des circonscriptions d'après l'API (Circonscription est une formule dans Grist)\nconst nomsCirco = new Map();\n\nfor (const page of $('Récupérer ouverts').all()) {\n  for (const r of page.json.data || []) {\n    const uai = txt(r.Identifiant_de_l_etablissement).toUpperCase();\n    if (!UAI_RE.test(uai) || estManuelle(uai) || exclu(uai, r.code_nature)) continue;\n    const [degre, type] = classer(txt(r.Type_etablissement), r.code_nature, txt(r.libelle_nature), txt(r.Nom_etablissement));\n    const ligne = {\n      UAI: uai,\n      Nom: txt(r.Nom_etablissement),\n      Degre: degre,\n      Type_etab: type,\n      Nature: txt(r.libelle_nature),\n      Secteur: txt(r.Statut_public_prive),\n      Contrat_prive: txt(r.Type_contrat_prive) === 'SANS OBJET' ? '' : txt(r.Type_contrat_prive),\n      Classes_maternelles: r.Ecole_maternelle === true,\n      Classes_elementaires: r.Ecole_elementaire === true,\n      Adresse: [r.Adresse_1, r.Adresse_2].map(txt).filter(Boolean).join(', '),\n      Code_postal: txt(r.Code_postal),\n      Commune: commune(r.Code_commune, r.Nom_commune),\n      Code_INSEE: txt(r.Code_commune),\n      Circonscription_UAI: txt(r.code_circonscription),\n      Latitude: num(r.latitude),\n      Longitude: num(r.longitude),\n      Tel_API: tel(r.Telephone),\n      Mail_API: txt(r.Mail),\n      Etat: 'Ouvert',\n      Date_ouverture: sec(r.date_ouverture),\n      Date_fermeture: null,\n      Source: 'API',\n      Date_maj: sec(today),\n    };\n    nomsCirco.set(txt(r.code_circonscription).toUpperCase(), txt(r.nom_circonscription));\n    if (verrouillee(uai)) { delete ligne.Degre; delete ligne.Type_etab; }\n    lignes.set(uai, ligne);\n  }\n}\n\n// Circonscriptions du 1er degré : ligne créée d'après les écoles si absente\nfor (const l of [...lignes.values()]) {\n  const c = txt(l.Circonscription_UAI).toUpperCase();\n  if (!UAI_RE.test(c) || lignes.has(c) || estManuelle(c)) continue;\n  const ligne = { UAI: c, Nom: nomsCirco.get(c) || c, Nature: 'CIRCONSCRIPTION', Degre: 'N/A', Type_etab: 'Administratif', Etat: 'Ouvert', Date_fermeture: null, Source: 'API', Date_maj: sec(today) };\n  if (verrouillee(c)) { delete ligne.Degre; delete ligne.Type_etab; }\n  lignes.set(c, ligne);\n}\n// Circonscription déduite qui n'a plus d'école : fermée (date à corriger au besoin)\nfor (const [uai, r] of existant) {\n  if (txt(r.Nature) === 'CIRCONSCRIPTION' && txt(r.Source) === 'API' && r.Etat !== 'Fermé' && !lignes.has(uai)) {\n    lignes.set(uai, { UAI: uai, Etat: 'Fermé', Date_fermeture: sec(today), Date_maj: sec(today) });\n  }\n}\n\n// Fermés : état mis à jour si présent, sinon ligne complète ajoutée (historique)\nfor (const page of $('Récupérer fermés').all()) {\n  for (const r of page.json.data || []) {\n    const uai = txt(r.numero_uai).toUpperCase();\n    if (!UAI_RE.test(uai) || estManuelle(uai) || lignes.has(uai) || exclu(uai, r.nature_uai)) continue;\n    const ferme = { UAI: uai, Etat: 'Fermé', Date_fermeture: sec(r.date_fermeture), Date_maj: sec(today) };\n    if (!existant.has(uai)) {\n      const nature = txt(r.nature_uai_libe);\n      const nom = txt(r.appellation_officielle) || [r.denomination_principale, r.patronyme_uai].map(txt).filter(Boolean).join(' ') || nature;\n      const [degre, type] = classer('', r.nature_uai, nature, nom);\n      Object.assign(ferme, {\n        Nom: nom, Degre: degre, Type_etab: type, Nature: nature, Secteur: secteur(r.secteur_public_prive_libe),\n        Adresse: [r.adresse_uai, r.lieu_dit_uai].map(txt).filter(Boolean).join(', '),\n        Code_postal: txt(r.code_postal_uai), Commune: commune(r.code_commune, r.libelle_commune), Code_INSEE: txt(r.code_commune),\n        Latitude: num(r.latitude), Longitude: num(r.longitude), Date_ouverture: sec(r.date_ouverture), Source: 'API',\n      });\n    }\n    lignes.set(uai, ferme);\n  }\n}\n\nif (lignes.size === 0) throw new Error('Aucune donnée reçue de data.gouv.fr');\nreturn [...lignes.values()].map((json) => ({ json }));\n"
+      }
+    },
+    {
+      "name": "Mettre à jour Annuaire",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        96
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Annuaire",
+        "upsertCriteria": {
+          "properties": [
+            {
+              "fieldId": "UAI",
+              "fieldValue": "={{ $json.UAI }}"
+            }
+          ]
+        },
+        "onMany": "first",
+        "dataToSend": "autoMapInputs"
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "name": "Lire annuaire à jour",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        224
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Annuaire",
+        "returnAll": true
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "Lire relations",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        2144,
+        224
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Relations",
+        "returnAll": true
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Relations circonscription",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2368,
+        224
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Rattachement daté école → circonscription : un changement clôt l'ancien lien et en ouvre un nouveau\nconst UAI_RE = /^\\d{7}[A-Z]$/;\nconst sec = (iso) => { const m = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(String(iso ?? '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000 : null; };\nconst auj = sec($now.toISODate());\nconst veille = auj - 86400;\nconst enCours = (r) => (!r.Date_debut || r.Date_debut <= auj) && (!r.Date_fin || r.Date_fin >= auj);\n\nconst annuaire = $('Lire annuaire à jour').all().map((i) => i.json);\nconst idParUai = new Map(annuaire.filter((r) => UAI_RE.test(String(r.UAI ?? ''))).map((r) => [r.UAI, r.id]));\nconst parFille = new Map();\nfor (const { json: r } of $('Lire relations').all()) {\n  if (r.Type_relation !== 'Circonscription' || typeof r.UAI_fille !== 'number' || !r.UAI_fille) continue;\n  if (!parFille.has(r.UAI_fille)) parFille.set(r.UAI_fille, []);\n  parFille.get(r.UAI_fille).push(r);\n}\n\nconst creer = [];\nconst clore = [];\nfor (const e of annuaire) {\n  if (e.Source !== 'API' || e.Degre !== '1D' || !idParUai.has(e.UAI)) continue;\n  const rels = parFille.get(e.id) || [];\n  if (e.Etat === 'Fermé') {\n    const fin = typeof e.Date_fermeture === 'number' ? e.Date_fermeture : sec(e.Date_fermeture) ?? auj;\n    for (const r of rels) if (!r.Date_fin && enCours(r)) clore.push({ id: r.id, Date_fin: fin });\n    continue;\n  }\n  const circo = idParUai.get(String(e.Circonscription_UAI ?? '').toUpperCase());\n  if (!circo) continue;\n  // Lien déjà en cours ou programmé (ex. par une MCS) : rien à faire\n  if (rels.some((r) => r.UAI_mere === circo && (enCours(r) || (r.Date_debut && r.Date_debut > auj)))) continue;\n  const actifs = rels.filter(enCours);\n  // Fin déjà fixée par le gestionnaire : pas d'écriture automatique\n  if (actifs.some((r) => r.Date_fin)) continue;\n  for (const r of actifs) clore.push({ id: r.id, Date_fin: veille });\n  // Premier lien sans date de début : valable pour le passé jusqu'à saisie de l'historique\n  creer.push({ UAI_fille: e.id, UAI_mere: circo, Type_relation: 'Circonscription', Date_debut: rels.length ? auj : null });\n}\nreturn [{ json: { creer, clore } }];\n"
+      },
+      "executeOnce": true
+    },
+    {
+      "name": "À créer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        128
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.first().json.creer.map((json) => ({ json }));\n"
+      }
+    },
+    {
+      "name": "À clore",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.first().json.clore.map((json) => ({ json }));\n"
+      }
+    },
+    {
+      "name": "Créer relations",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        2816,
+        128
+      ],
+      "parameters": {
+        "operation": "create",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Relations",
+        "dataToSend": "autoMapInputs"
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "name": "Clore relations",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        2816,
+        320
+      ],
+      "parameters": {
+        "operation": "update",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Relations",
+        "rowId": "={{ $json.id }}",
+        "dataToSend": "autoMapInputs",
+        "inputsToIgnore": "id"
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "name": "Récupérer communes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1056,
+        224
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://geo.api.gouv.fr/departements/{{ encodeURIComponent($('Valider paramètres').first().json.dept.replace(/^0/, '')) }}/communes?fields=nom,code,codesPostaux&format=json",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "name": "Webhook Grist Parametres",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -448,
+        -192
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "A_REMPLACER_PAR_UN_UUID",
+        "options": {
+          "ignoreBots": false
+        }
+      }
+    },
+    {
+      "name": "Lire demande",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        -192
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Parametres",
+        "returnAll": false,
+        "limit": 1
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Vérifier demande",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Demande relue dans Grist (le contenu du webhook n'est pas utilisé)\nconst p = $input.first().json;\nif (p.Import_demande !== true || !Number.isInteger(p.id)) return [];\nreturn [{ json: { id: p.id } }];\n"
+      }
+    },
+    {
+      "name": "Accuser réception",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -384
+      ],
+      "parameters": {
+        "operation": "update",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Parametres",
+        "rowId": "={{ $json.id }}",
+        "fieldsToSend": {
+          "properties": [
+            {
+              "fieldId": "Import_demande",
+              "fieldValue": "={{ false }}"
+            },
+            {
+              "fieldId": "Import_etat",
+              "fieldValue": "En cours"
+            },
+            {
+              "fieldId": "Import_date",
+              "fieldValue": "={{ Math.floor($now.toSeconds()) }}"
+            },
+            {
+              "fieldId": "Import_bilan",
+              "fieldValue": ""
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "name": "Bilan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        528
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Compte rendu affiché dans la page de réglages\nconst n = $('Mettre à jour Annuaire').all().length;\nconst { creer, clore } = $('Relations circonscription').first().json;\nreturn [{ json: {\n  id: $('Lire paramètres').first().json.id,\n  bilan: `${n} établissements mis à jour ; ${creer.length} liens de circonscription créés, ${clore.length} clos.`,\n} }];\n"
+      }
+    },
+    {
+      "name": "Écrire bilan",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        2816,
+        528
+      ],
+      "parameters": {
+        "operation": "update",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Parametres",
+        "rowId": "={{ $json.id }}",
+        "fieldsToSend": {
+          "properties": [
+            {
+              "fieldId": "Import_demande",
+              "fieldValue": "={{ false }}"
+            },
+            {
+              "fieldId": "Import_etat",
+              "fieldValue": "Terminé"
+            },
+            {
+              "fieldId": "Import_date",
+              "fieldValue": "={{ Math.floor($now.toSeconds()) }}"
+            },
+            {
+              "fieldId": "Import_bilan",
+              "fieldValue": "={{ $json.bilan }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "name": "En cas d'erreur",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -640
+      ],
+      "parameters": {}
+    },
+    {
+      "name": "Lire paramètres (erreur)",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -640
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Parametres",
+        "returnAll": false,
+        "limit": 1
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Écrire erreur",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        448,
+        -640
+      ],
+      "parameters": {
+        "operation": "update",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Parametres",
+        "rowId": "={{ $json.id }}",
+        "fieldsToSend": {
+          "properties": [
+            {
+              "fieldId": "Import_demande",
+              "fieldValue": "={{ false }}"
+            },
+            {
+              "fieldId": "Import_etat",
+              "fieldValue": "Erreur"
+            },
+            {
+              "fieldId": "Import_date",
+              "fieldValue": "={{ Math.floor($now.toSeconds()) }}"
+            },
+            {
+              "fieldId": "Import_bilan",
+              "fieldValue": "={{ String($('En cas d\\'erreur').first().json.execution?.error?.message || 'Erreur inconnue').slice(0, 300) }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Communes du département sans école publique du 1er degré ouverte : une ligne chacune (UAI générique, clé = code INSEE)\nconst txt = (v) => (v === null || v === undefined ? '' : String(v).trim().slice(0, 300));\nconst sec = (iso) => { const m = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(txt(iso)); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000 : null; };\nconst auj = sec($now.toISODate());\nconst UAI_COMMUNE = $('Valider paramètres').first().json.dept + '00000';\nconst TYPE = 'Commune sans école';\nconst INSEE_RE = /^(\\d{5}|2[AB]\\d{3})$/;\nconst communes = $('Récupérer communes').all().map((i) => i.json).filter((c) => INSEE_RE.test(txt(c.code)) && txt(c.nom));\n// Liste des communes indisponible : rien n'est modifié\nif (!communes.length) return [];\nconst annuaire = $input.all().map((i) => i.json);\nconst avecEcole = new Set(annuaire.filter((r) => r.Degre === '1D' && r.Type_etab === 'Ecole' && r.Secteur === 'Public' && r.Etat !== 'Fermé').map((r) => txt(r.Code_INSEE)));\nconst existant = new Map(annuaire.filter((r) => r.Type_etab === TYPE).map((r) => [txt(r.Code_INSEE), r]));\nconst out = [];\nfor (const c of communes) {\n  const code = txt(c.code);\n  const nom = txt(c.nom).toLocaleUpperCase('fr-FR');\n  const cp = txt(c.codesPostaux?.[0]);\n  const e = existant.get(code);\n  if (e && txt(e.Source).toLowerCase() === 'manuelle') continue;\n  if (!avecEcole.has(code)) {\n    if (!e || e.Etat === 'Fermé' || e.Nom !== TYPE || e.Commune !== nom || (cp && e.Code_postal !== cp)) {\n      out.push({ UAI: UAI_COMMUNE, Code_INSEE: code, Nom: TYPE, Commune: nom, ...(cp ? { Code_postal: cp } : {}), Degre: 'N/A', Type_etab: TYPE, Etat: 'Ouvert', Date_fermeture: null, Source: 'API', Date_maj: auj });\n    }\n  } else if (e && e.Etat !== 'Fermé') {\n    // La commune a de nouveau une école publique : ligne conservée mais fermée\n    out.push({ UAI: UAI_COMMUNE, Code_INSEE: code, Etat: 'Fermé', Date_fermeture: auj, Date_maj: auj });\n  }\n}\nreturn out.map((json) => ({ json }));\n"
+      },
+      "name": "Communes sans école",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2144,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Annuaire",
+        "upsertCriteria": {
+          "properties": [
+            {
+              "fieldId": "UAI",
+              "fieldValue": "={{ $json.UAI }}"
+            },
+            {
+              "fieldId": "Code_INSEE",
+              "fieldValue": "={{ $json.Code_INSEE }}"
+            }
+          ]
+        },
+        "onMany": "first",
+        "dataToSend": "autoMapInputs"
+      },
+      "name": "Mettre à jour communes",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        2368,
+        720
+      ],
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "name": "Récupérer mairies",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1248,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api-lannuaire.service-public.gouv.fr/api/explore/v2.1/catalog/datasets/api-lannuaire-administration/exports/json?select=code_insee_commune,pivot,adresse,telephone,adresse_courriel&where={{ encodeURIComponent('pivot like \"mairie\" and startswith(code_insee_commune, \"' + $('Valider paramètres').first().json.dept.replace(/^0/, '') + '\")') }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Récupérer maires",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1472,
+        900
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://tabular-api.data.gouv.fr/api/resources/2876a346-d50c-4911-934e-19ee07b0e503/data/?Code%20du%20d%C3%A9partement__exact={{ encodeURIComponent($('Valider paramètres').first().json.dept.replace(/^0/, '')) }}&page_size=100",
+        "options": {
+          "timeout": 30000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ $response.body.links.next }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.links.next }}",
+              "limitPagesFetched": true,
+              "maxRequests": 50,
+              "requestInterval": 200
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Lire mairies existantes",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1696,
+        900
+      ],
+      "parameters": {
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "operation": "getAll",
+        "returnAll": true,
+        "tableId": "Mairies"
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Construire mairies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        900
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Mairies du département : adresse postale (Annuaire de l'administration) et maire (Répertoire national des élus), clé code INSEE\nconst txt = (v) => (v === null || v === undefined ? '' : String(v).trim().slice(0, 300));\nconst sec = (iso) => { const m = /^(\\d{4})-(\\d{2})-(\\d{2})/.exec(txt(iso)); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 1000 : null; };\n// Téléphone français : 05 00 00 00 00\nconst tel = (v) => {\n  const n = String(v ?? '').replace(/^\\s*(\\+|00)33\\s*(\\(0\\))?/, '0').replace(/[\\s.\\-]/g, '');\n  return /^0\\d{9}$/.test(n) ? n.replace(/(\\d\\d)(?=\\d)/g, '$1 ') : txt(v);\n};\nconst auj = sec($now.toISODate());\nconst INSEE_RE = /^(\\d{5}|2[AB]\\d{3})$/;\nconst json = (v) => { try { const x = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(x) ? x : []; } catch (e) { return []; } };\nconst communes = new Map($('Récupérer communes').all().map((i) => [txt(i.json.code), txt(i.json.nom)]).filter(([k, v]) => INSEE_RE.test(k) && v));\n// Liste des communes indisponible : rien n'est modifié\nif (!communes.size) return [];\nconst mairies = new Map();\nfor (const { json: r } of $('Récupérer mairies').all()) {\n  const code = txt(r.code_insee_commune);\n  if (!communes.has(code) || mairies.has(code)) continue;\n  if (!json(r.pivot).some((p) => p && p.type_service_local === 'mairie')) continue;\n  mairies.set(code, r);\n}\nconst maires = new Map();\nfor (const page of $('Récupérer maires').all()) {\n  for (const r of page.json.data || []) {\n    const code = txt(r['Code de la commune']);\n    if (communes.has(code)) maires.set(code, r);\n  }\n}\nconst existant = new Map($input.all().map((i) => [txt(i.json.code_insee), i.json]));\nconst out = [];\nfor (const [code, nom] of communes) {\n  if (txt(existant.get(code)?.Source).toLowerCase() === 'manuelle') continue;\n  const ligne = { code_insee: code, commune: nom.toLocaleUpperCase('fr-FR'), nom_commune: nom, Source: 'API', Date_maj: auj };\n  const m = mairies.get(code);\n  if (m) {\n    const adr = json(m.adresse);\n    const a = adr.find((x) => x && x.type_adresse === 'Adresse postale') || adr.find((x) => x && x.type_adresse === 'Adresse') || {};\n    // Voie seule : le code postal et la commune ont leur colonne\n    const lignes = [txt(a.numero_voie), txt(a.complement1), /^mairie\\b/i.test(txt(a.complement2)) ? '' : txt(a.complement2), txt(a.service_distribution)];\n    ligne.adresse_postale = lignes.filter(Boolean).join('\\n');\n    ligne.code_postal = txt(a.code_postal);\n    ligne.Telephone = tel(json(m.telephone)[0]?.valeur);\n    ligne.Mail = txt(m.adresse_courriel).split(/[;,\\s]+/)[0] || '';\n  }\n  const e = maires.get(code);\n  if (e) {\n    ligne.nom = txt(e[\"Nom de l'élu\"]);\n    ligne.prenom = txt(e[\"Prénom de l'élu\"]);\n    ligne.titre = { F: 'Madame', M: 'Monsieur' }[txt(e['Code sexe'])] || '';\n  }\n  out.push(ligne);\n}\nreturn out.map((json) => ({ json }));\n"
+      }
+    },
+    {
+      "name": "Mettre à jour mairies",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        2144,
+        900
+      ],
+      "parameters": {
+        "operation": "upsert",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Mairies",
+        "upsertCriteria": {
+          "properties": [
+            {
+              "fieldId": "code_insee",
+              "fieldValue": "={{ $json.code_insee }}"
+            }
+          ]
+        },
+        "onMany": "first",
+        "dataToSend": "autoMapInputs"
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Chaque 1er septembre 3h": {
+      "main": [
+        [
+          {
+            "node": "Lire paramètres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire paramètres": {
+      "main": [
+        [
+          {
+            "node": "Valider paramètres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valider paramètres": {
+      "main": [
+        [
+          {
+            "node": "Récupérer ouverts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Récupérer ouverts": {
+      "main": [
+        [
+          {
+            "node": "Récupérer fermés",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Récupérer fermés": {
+      "main": [
+        [
+          {
+            "node": "Récupérer communes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire annuaire existant": {
+      "main": [
+        [
+          {
+            "node": "Construire annuaire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construire annuaire": {
+      "main": [
+        [
+          {
+            "node": "Mettre à jour Annuaire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lancement manuel": {
+      "main": [
+        [
+          {
+            "node": "Lire paramètres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mettre à jour Annuaire": {
+      "main": [
+        [
+          {
+            "node": "Lire annuaire à jour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire annuaire à jour": {
+      "main": [
+        [
+          {
+            "node": "Lire relations",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Communes sans école",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire relations": {
+      "main": [
+        [
+          {
+            "node": "Relations circonscription",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Relations circonscription": {
+      "main": [
+        [
+          {
+            "node": "À créer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "À clore",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Bilan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "À créer": {
+      "main": [
+        [
+          {
+            "node": "Créer relations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "À clore": {
+      "main": [
+        [
+          {
+            "node": "Clore relations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Récupérer communes": {
+      "main": [
+        [
+          {
+            "node": "Lire annuaire existant",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Récupérer mairies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Grist Parametres": {
+      "main": [
+        [
+          {
+            "node": "Lire demande",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire demande": {
+      "main": [
+        [
+          {
+            "node": "Vérifier demande",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vérifier demande": {
+      "main": [
+        [
+          {
+            "node": "Accuser réception",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accuser réception": {
+      "main": [
+        [
+          {
+            "node": "Lire paramètres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bilan": {
+      "main": [
+        [
+          {
+            "node": "Écrire bilan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "En cas d'erreur": {
+      "main": [
+        [
+          {
+            "node": "Lire paramètres (erreur)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire paramètres (erreur)": {
+      "main": [
+        [
+          {
+            "node": "Écrire erreur",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Communes sans école": {
+      "main": [
+        [
+          {
+            "node": "Mettre à jour communes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Récupérer mairies": {
+      "main": [
+        [
+          {
+            "node": "Récupérer maires",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Récupérer maires": {
+      "main": [
+        [
+          {
+            "node": "Lire mairies existantes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire mairies existantes": {
+      "main": [
+        [
+          {
+            "node": "Construire mairies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Construire mairies": {
+      "main": [
+        [
+          {
+            "node": "Mettre à jour mairies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

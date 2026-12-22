@@ -1,0 +1,529 @@
+{
+  "name": "Annuaire - Flux cible",
+  "settings": {
+    "timezone": "Europe/Paris",
+    "executionTimeout": 60,
+    "saveDataSuccessExecution": "none",
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "name": "Appel du widget",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "A_REMPLACER_PAR_UN_UUID",
+        "responseMode": "responseNode",
+        "options": {
+          "ignoreBots": true,
+          "allowedOrigins": "https://dsden82-dosco.github.io"
+        }
+      }
+    },
+    {
+      "name": "Valider jeton",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Jeton UUID attendu dans le corps (JSON envoyé en text/plain)\nlet b = $input.first().json.body;\nif (typeof b === 'string') {\n  try { b = b.length < 500 ? JSON.parse(b) : {}; } catch (e) { b = {}; }\n}\nconst t = String(b?.t ?? '').trim().toLowerCase();\nconst ok = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(t);\nreturn [{ json: { ok, t: ok ? t : '' } }];\n"
+      }
+    },
+    {
+      "name": "Jeton valide ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Lire cible",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -96
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Cibles",
+        "returnAll": false,
+        "limit": 5,
+        "additionalOptions": {
+          "filter": {
+            "filterProperties": [
+              {
+                "field": "Jeton",
+                "values": "={{ $json.t }}"
+              }
+            ]
+          }
+        }
+      },
+      "alwaysOutputData": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Vérifier cible",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        -96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Accès actif au widget, non expiré, avec au moins un preset actif\nconst t = $('Valider jeton').first().json.t;\nconst c = $('Lire cible').all().map((i) => i.json).find((r) => String(r.Jeton ?? '').toLowerCase() === t);\nconst usage = c ? String(c.Usage || 'Widget') : '';\nconst exp = c && c.Expire_le ? (typeof c.Expire_le === 'number' ? c.Expire_le * 1000 : Date.parse(c.Expire_le)) : null;\nconst valide = !!c && c.Actif === true && ['Widget', 'Les deux'].includes(usage)\n  && (exp === null || (isFinite(exp) && exp + 86400000 > Date.now()));\n// Presets de l'accès (liste de références Grist : ['L', id, …])\nconst ids = c && Array.isArray(c.Preset) ? c.Preset.filter((x) => typeof x === 'number') : (c && typeof c.Preset === 'number' ? [c.Preset] : []);\nconst tous = $input.all().map((i) => i.json);\nconst sans = (s) => String(s ?? '').normalize('NFD').replace(/[^ -~]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);\nconst vus = new Set();\nconst presets = ids.map((id) => tous.find((r) => r.id === id)).filter((p) => p && p.Actif === true).map((p) => {\n  const b = (k) => p[k] === true;\n  const types = ['Medico_social', 'Social', 'Penitentiaire', 'Administratif'].filter(b);\n  // Contacts et coordonnées permis par le preset (contacts supplémentaires selon le degré servi)\n  const [avecTel, avecMail] = [b('Contacts_tel'), b('Contacts_mail')];\n  const sup = (k, degre) => b('Contacts_sup') && b(degre) && b(k);\n  const droits = Object.entries({\n    tel: b('Avec_contacts') && (avecTel || !avecMail), mail: b('Avec_contacts') && (avecMail || !avecTel),\n    tel_circo: sup('Sup_tel_circo', 'D1'), mail_circo: sup('Sup_mail_circo', 'D1'), directs: sup('Sup_mails_directs', 'D1'),\n    gest: sup('Sup_mail_gest', 'D2'), cpe: sup('Sup_mail_cpe', 'D2'), gps: b('GPS'),\n  }).filter(([, v]) => v).map(([k]) => k);\n  // Table de la cible : colonne Table du preset, à défaut dérivée du nom ; unique pour l'accès\n  let table = /^[A-Za-z][A-Za-z0-9_]{0,60}$/.test(String(p.Table ?? '')) ? String(p.Table) : 'Annuaire_' + (sans(p.Libelle) || p.id);\n  if (vus.has(table.toLowerCase())) table += '_' + p.id;\n  vus.add(table.toLowerCase());\n  return {\n    nom: String(p.Libelle || 'preset ' + p.id).slice(0, 100), table,\n    droits,\n    d1: b('D1'), d2: b('D2'), x: types.length > 0,\n    types: types.map((k) => ({ Medico_social: 'Médico-social', Penitentiaire: 'Pénitentiaire' }[k] || k)),\n    secteurs: [b('Public') && 'Public', b('Prive') && 'Privé'].filter(Boolean),\n    ouverts: b('Ouverts'), fermes: b('Fermes'), communes: b('Communes'), mairies: b('Mairies'),\n  };\n});\nif (!valide || !presets.length) return [{ json: { ok: false, rowId: 0 } }];\nreturn [{ json: { ok: true, rowId: c.id, presets } }];\n"
+      }
+    },
+    {
+      "name": "Cible active ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        -96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "Noter le dernier appel",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        -192
+      ],
+      "parameters": {
+        "operation": "update",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Cibles",
+        "rowId": "={{ $('Vérifier cible').first().json.rowId }}",
+        "dataToSend": "defineInNode",
+        "fieldsToSend": {
+          "properties": [
+            {
+              "fieldId": "Dernier_appel",
+              "fieldValue": "={{ $now.toISODate() }}"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Écriture"
+        }
+      }
+    },
+    {
+      "name": "Lire Annuaire",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1568,
+        -192
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Annuaire",
+        "returnAll": true,
+        "additionalOptions": {
+          "sort": {
+            "sortProperties": [
+              {
+                "field": "Cle_tri",
+                "direction": "asc"
+              }
+            ]
+          }
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "name": "Format commun",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        -192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Annuaire au format commun, limité aux presets de la cible (seules les colonnes prévues sont transmises)\nconst presets = $('Vérifier cible').first().json.presets;\nconst BASE = ['Degre','Type_etab','Secteur','Contrat_prive','Etat','Commune','UAI','Sigle','Denomination_complementaire','Nom','Nom_court','Nom_court_commune','Nom_concatene','Circonscription','Circonscription_UAI','Dispositifs','Code_postal','Code_INSEE','Adresse','Date_ouverture','Date_fermeture','Date_maj','Commentaire'];\nconst SELON_DROIT = { tel: ['Tel_API'], mail: ['Mail_API'], gest: ['Contact_mail_gest'], tel_circo: ['Tel_circo'], mail_circo: ['Mail_circo'], directs: ['Mail_IEN', 'Mail_CPC_num', 'Mail_secretaire_circo'], cpe: ['Mail_CPE'], gps: ['Latitude', 'Longitude'] };\nconst demande = (k) => presets.some((p) => !p.mairies && p.droits.includes(k));\nconst cols = BASE.concat(Object.entries(SELON_DROIT).filter(([k]) => demande(k)).flatMap(([, c]) => c));\n// Téléphone français : 05 00 00 00 00\nconst tel = (v) => {\n  const n = String(v ?? '').replace(/^\\s*(\\+|00)33\\s*(\\(0\\))?/, '0').replace(/[\\s.\\-]/g, '');\n  return /^0\\d{9}$/.test(n) ? n.replace(/(\\d\\d)(?=\\d)/g, '$1 ') : (v ?? null);\n};\nconst val = (r, k) => {\n  if (k === 'Dispositifs') return dispositifs(r[k]);\n  if (/^Tel/.test(k)) return tel(r[k]);\n  if (k === 'Contact_mail_gest' && r.Degre !== '2D') return null;\n  return r[k] ?? null;\n};\n// Communes sans école (UAI générique) : seulement si le preset les demande ; clé = « C » + code INSEE\nconst COMMUNE = 'Commune sans école';\nconst cle = (r) => (r.Type_etab === COMMUNE ? 'C' + String(r.Code_INSEE ?? '') : String(r.UAI ?? ''));\nconst garder = (p, r) => {\n  if (r.Type_etab === COMMUNE) return p.communes && r.Etat !== 'Fermé';\n  if (r.Secteur && !p.secteurs.includes(r.Secteur)) return false;\n  if (r.Etat === 'Fermé' ? !p.fermes : !p.ouverts) return false;\n  if (r.Degre === '1D') return p.d1;\n  if (r.Degre === '2D') return p.d2;\n  return p.x && p.types.includes(r.Type_etab);\n};\n// Dispositifs : références remplacées par leurs codes\nconst codes = new Map($('Lire dispositifs').all().map((i) => [i.json.id, String(i.json.Code ?? '')]));\nconst dispositifs = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'number').map((x) => codes.get(x)).filter(Boolean).join(', ') : '');\nconst sortie = presets.map((p) => ({ nom: p.nom, table: p.table, droits: p.droits, mairies: p.mairies === true, uai: [] }));\nconst lignes = [];\nfor (const { json: r } of $('Lire Annuaire').all()) {\n  if (!/^(\\d{7}[A-Z]|C(\\d{5}|2[AB]\\d{3}))$/.test(cle(r))) continue;\n  let pris = false;\n  presets.forEach((p, i) => { if (!p.mairies && garder(p, r)) { sortie[i].uai.push(cle(r)); pris = true; } });\n  if (pris) lignes.push(Object.fromEntries(cols.map((k) => [k, val(r, k)])));\n}\n// Mairies : servies aux seuls presets « Mairies » (clé « M » + code INSEE), téléphone et e-mail selon les contacts du preset\nconst MAIRIE = ['code_insee', 'commune', 'lieu', 'adresse_postale', 'code_postal', 'titre', 'titre_abrege', 'titre_complet', 'prenom', 'nom', 'fonction', 'Date_maj'];\nconst avecMairies = presets.filter((p) => p.mairies);\nconst mairies = [];\nif (avecMairies.length) {\n  const mcols = MAIRIE.concat(avecMairies.some((p) => p.droits.includes('tel')) ? ['Telephone'] : [], avecMairies.some((p) => p.droits.includes('mail')) ? ['Mail'] : []);\n  for (const { json: m } of $('Lire mairies').all()) {\n    const code = String(m.code_insee ?? '');\n    if (!/^(\\d{5}|2[AB]\\d{3})$/.test(code)) continue;\n    mairies.push(Object.fromEntries(mcols.map((k) => [k, val(m, k)])));\n    presets.forEach((p, i) => { if (p.mairies) sortie[i].uai.push('M' + code); });\n  }\n}\nreturn [{ json: { lignes, mairies, presets: sortie } }];\n"
+      }
+    },
+    {
+      "name": "Envoyer annuaire",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2240,
+        -192
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              },
+              {
+                "name": "X-Robots-Tag",
+                "value": "noindex"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Jeton refusé",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1568,
+        96
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ erreur: 'Lien invalide ou désactivé.', contact: /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\\.[A-Za-z]{2,}$/.test(String($json.Mail_reponse ?? '')) ? $json.Mail_reponse : '' }) }}",
+        "options": {
+          "responseCode": 404,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              },
+              {
+                "name": "X-Content-Type-Options",
+                "value": "nosniff"
+              },
+              {
+                "name": "X-Robots-Tag",
+                "value": "noindex"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Lire dispositifs",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1792,
+        -192
+      ],
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Dispositifs",
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Exports",
+        "returnAll": true
+      },
+      "name": "Lire presets",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        784,
+        -200
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "tableId": "Parametres",
+        "returnAll": false,
+        "limit": 1
+      },
+      "name": "Lire contact",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1344,
+        96
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "docId": "ID_DOCUMENT_CENTRAL",
+        "operation": "getAll",
+        "returnAll": true,
+        "tableId": "Mairies"
+      },
+      "name": "Lire mairies",
+      "type": "n8n-nodes-base.grist",
+      "typeVersion": 1,
+      "position": [
+        1904,
+        -42
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "gristApi": {
+          "name": "Grist · Annuaire PROD · Lecture"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Appel du widget": {
+      "main": [
+        [
+          {
+            "node": "Valider jeton",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valider jeton": {
+      "main": [
+        [
+          {
+            "node": "Jeton valide ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire cible": {
+      "main": [
+        [
+          {
+            "node": "Lire presets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vérifier cible": {
+      "main": [
+        [
+          {
+            "node": "Cible active ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Noter le dernier appel": {
+      "main": [
+        [
+          {
+            "node": "Lire Annuaire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire Annuaire": {
+      "main": [
+        [
+          {
+            "node": "Lire dispositifs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format commun": {
+      "main": [
+        [
+          {
+            "node": "Envoyer annuaire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jeton valide ?": {
+      "main": [
+        [
+          {
+            "node": "Lire cible",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lire contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cible active ?": {
+      "main": [
+        [
+          {
+            "node": "Noter le dernier appel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lire contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire dispositifs": {
+      "main": [
+        [
+          {
+            "node": "Lire mairies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire presets": {
+      "main": [
+        [
+          {
+            "node": "Vérifier cible",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire contact": {
+      "main": [
+        [
+          {
+            "node": "Jeton refusé",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire mairies": {
+      "main": [
+        [
+          {
+            "node": "Format commun",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
